@@ -20,7 +20,7 @@ export const supabase: SupabaseClient = createClient(
   supabaseAnonKey || 'placeholder-anon-key'
 );
 
-export const MASTER_ADMIN_EMAIL = 'manutencaosaude@cambe.pr.gov.br';
+export const MASTER_ADMIN_EMAIL = 'rpmonte@cambe.pr.gov.br';
 
 function assertConfigured(): void {
   if (!isSupabaseConfigured) {
