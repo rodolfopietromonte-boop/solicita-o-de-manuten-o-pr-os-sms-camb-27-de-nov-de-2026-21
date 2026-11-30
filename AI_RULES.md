@@ -26,4 +26,4 @@
 - **File generation**: use `html2pdf.js` for printable orders.
 - **Secrets**: never commit secrets; use `.env` for Supabase keys (gitignored via `.gitignore`).
 - **Env vars**: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `MASTER_ADMIN_EMAIL` (default: `manutencaosaude@cambe.pr.gov.br`).
-- **Master user**: the email `manutencaosaude@cambe.pr.gov.br` is the master account; password `Almox123456` must be set in Supabase Auth (see `supabase/seed_master_user.sql`).
+- **Master user**: the master account `manutencaosaude@cambe.pr.gov.br` is managed in Supabase Auth; never store its password in application source files.
