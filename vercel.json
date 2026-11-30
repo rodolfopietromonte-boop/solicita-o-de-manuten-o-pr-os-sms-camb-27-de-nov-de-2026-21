@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/admin/me.ts": {
+      "includeFiles": "data/authorized_staff.json"
+    }
+  }
+}
