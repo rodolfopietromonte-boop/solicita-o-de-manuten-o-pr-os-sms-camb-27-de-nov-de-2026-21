@@ -10,12 +10,13 @@ const ISOLATED_ORDER_CSS = `
   html, body {
     background: #ffffff;
     color: #0f172a;
-    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+    font-family: Arial, Helvetica, sans-serif;
     font-size: 11px;
     line-height: 1.5;
-    letter-spacing: normal;
-    font-kerning: normal;
-    text-rendering: geometricPrecision;
+    letter-spacing: 0.01em;
+    font-kerning: none;
+    font-variant-ligatures: none;
+    text-rendering: optimizeLegibility;
   }
 
   #pdf-order-root {
@@ -334,7 +335,7 @@ export async function downloadOrderPdf(
       .set({
         margin: [6, 6, 6, 6] as [number, number, number, number],
         filename: `${protocol}.pdf`,
-        image: { type: 'jpeg' as const, quality: 0.96 },
+        image: { type: 'png' as const },
         pagebreak: {
           mode: ['css', 'legacy'],
           avoid: [
