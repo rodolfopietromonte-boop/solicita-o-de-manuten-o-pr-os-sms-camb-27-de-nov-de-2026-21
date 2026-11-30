@@ -1,1 +1,33 @@
-[]
+[
+  {
+    "protocol": "OS-2026-0001",
+    "createdAt": "30/11/2026 13:42",
+    "updatedAt": "30/11/2026 13:42",
+    "slaTarget": "Até 48 horas",
+    "status": "Recebida",
+    "discipline": "predial",
+    "unit": "24 HORAS",
+    "sectorLocation": "Sala de Acolhimento / Triagem",
+    "requesterName": "RODOLFO DE PIETRO MONTE",
+    "requesterContact": "rodolfo_pietro@hotmail.com",
+    "localSupervisor": "Lais",
+    "buildingSpecialty": "Serralheria e Fechaduras (Portas / Janelas / Portões)",
+    "interventionType": "Adequação / Pequena Reforma",
+    "operationalImpact": "Sem interrupção do atendimento",
+    "referencePoint": "",
+    "priority": "Normal",
+    "title": "Porta de correr não abre",
+    "description": "Porta de correr não abre",
+    "accessNotes": "",
+    "assignedTechnician": "Aguardando designação",
+    "timeline": [
+      {
+        "id": "evt-9d5ed2b0-348e-48a7-b9c4-9f1b8a0090c2",
+        "at": "30/11/2026 13:42",
+        "status": "Recebida",
+        "actor": "RODOLFO DE PIETRO MONTE",
+        "note": "Solicitação aberta via Central de Manutenção (Manutenção Predial)."
+      }
+    ]
+  }
+]
