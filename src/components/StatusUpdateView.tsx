@@ -81,7 +81,7 @@ function mapAuthError(err: unknown): string {
     return 'Informe um endereço de e-mail válido.';
   }
   if (haystack.includes('database error querying schema')) {
-    return 'O Supabase Auth não conseguiu acessar o esquema de autenticação. Verifique as migrações e a disponibilidade do serviço Auth do projeto.';
+    return 'O Supabase Auth retornou um erro interno ao consultar o banco. O cadastro e a senha estão válidos; a falha precisa ser verificada nos logs de Auth do projeto Supabase.';
   }
   if (haystack.includes('signups not allowed')) {
     return 'O cadastro de novos usuários está desativado no Supabase.';

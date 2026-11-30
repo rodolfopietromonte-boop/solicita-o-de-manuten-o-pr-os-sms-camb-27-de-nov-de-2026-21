@@ -45,10 +45,7 @@ export async function signInWithPassword(
   });
 
   if (error) {
-    const msg =
-      error.message ||
-      'Credenciais inválidas. Verifique e-mail e senha.';
-    throw new Error(msg);
+    throw error;
   }
 
   if (!data.user) {
