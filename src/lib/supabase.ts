@@ -1,15 +1,34 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 
 // Env vars are injected by Vite: VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY
-// Fallback to placeholder so the app doesn't crash at import if not configured yet.
-// The actual auth calls will fail with a clear error until the env vars are set.
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || 'https://placeholder.supabase.co';
-const supabaseAnonKey =
-  import.meta.env.VITE_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.';
+const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim();
+const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
 
-export const supabase: SupabaseClient = createClient(supabaseUrl, supabaseAnonKey);
+export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+
+if (!isSupabaseConfigured) {
+  console.error(
+    '[Supabase] Variáveis VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY não configuradas. ' +
+      'A autenticação não funcionará até preencher o arquivo .env.'
+  );
+}
+
+// Fallback to placeholder so the app doesn't crash at import if not configured yet.
+// Auth calls will fail with a clear error until the env vars are set.
+export const supabase: SupabaseClient = createClient(
+  supabaseUrl || 'https://placeholder.supabase.co',
+  supabaseAnonKey || 'placeholder-anon-key'
+);
 
 export const MASTER_ADMIN_EMAIL = 'manutencaosaude@cambe.pr.gov.br';
+
+function assertConfigured(): void {
+  if (!isSupabaseConfigured) {
+    throw new Error(
+      'Supabase não configurado. Defina VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY no arquivo .env e reinicie o servidor.'
+    );
+  }
+}
 
 /**
  * Sign in with email and password.
@@ -19,6 +38,7 @@ export async function signInWithPassword(
   email: string,
   password: string
 ): Promise<User> {
+  assertConfigured();
   const { data, error } = await supabase.auth.signInWithPassword({
     email,
     password,

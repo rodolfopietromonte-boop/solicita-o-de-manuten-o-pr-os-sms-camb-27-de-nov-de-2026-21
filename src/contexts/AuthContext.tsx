@@ -128,28 +128,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [verifyStaffAccess]);
 
   const signInWithEmail = async (email: string, password: string) => {
-      await supabaseSignInWithPassword(email.trim(), password);
-    };
-  
-    const signInWithGoogle = async () => {
-      await supabaseSignInWithGoogle();
-    };
-  
-    const sendResetPassword = async (email: string) => {
-      await supabaseResetPassword(email.trim());
-    };
-  
-    const sendVerification = async () => {
-      if (user?.email) {
-        await supabaseResendSignUp(user.email);
-      }
-    };
-  
-    const logout = async () => {
-      await supabaseSignOut();
-      setStaffProfile(null);
-      setStaffError(null);
-    };
+    await supabaseSignInWithPassword(email.trim(), password);
+  };
+
+  const signInWithGoogle = async () => {
+    await supabaseSignInWithGoogle();
+  };
+
+  const sendResetPassword = async (email: string) => {
+    await supabaseResetPassword(email.trim());
+  };
+
+  const sendVerification = async () => {
+    if (user?.email) {
+      await supabaseResendSignUp(user.email);
+    }
+  };
+
+  const logout = async () => {
+    await supabaseSignOut();
+    setStaffProfile(null);
+    setStaffError(null);
+  };
 
   const getIdToken = async () => {
     const session = await getSession();
