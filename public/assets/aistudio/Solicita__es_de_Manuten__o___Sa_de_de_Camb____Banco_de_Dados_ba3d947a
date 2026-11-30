@@ -1,0 +1,6 @@
+,Pesquisa de Ordens de Serviço (OS),,,,,,,,,,,,,,,,,,,,,,,
+,Final da OS (3 dígitos):,Instruções de Busca:,,Status da Busca:,,,,,,,,,,,,,,,,,,,,
+,,"Digite os 3 dígitos finais da OS (ex: 001, 014). A busca é automática.",,Aguardando busca,,,,,,,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,,,,,,,,,,,
+,Protocolo,Data/hora do envio,Status,Unidade solicitante,Solicitante,Telefone,Data da solicitação,Responsável na unidade,Local/ambiente,Complemento do local,Ponto de referência,Tipo de manutenção,Prioridade,Descrição do problema,Observações,Disponibilidade,Link direto para download do PDF,ID do arquivo PDF,Natureza da manutenção,Equipamento médico,Marca,Modelo,Nº patrimônio / série,Situação do equipamento
+,🔍 Digite os 3 últimos dígitos da OS na célula B3 para pesquisar.,,,,,,,,,,,,,,,,,,,,,,,

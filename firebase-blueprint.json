@@ -1,0 +1,148 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Registro de administrador autorizado da Divisão de Almoxarifado e Manutenção.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID do usuário no Firebase Authentication."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "E-mail institucional do administrador."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["master", "admin"],
+          "description": "Nível de acesso administrativo."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de criação definido pelo servidor."
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Membro autorizado da equipe de manutenção para atualização de status.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "E-mail corporativo autorizado."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Nome do técnico ou servidor."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["master", "technician"],
+          "description": "Papel na equipe de manutenção."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Indica se o acesso está ativo."
+        },
+        "addedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID do administrador que cadastrou o membro."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp de criação definido pelo servidor."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp da última atualização definido pelo servidor."
+        }
+      },
+      "required": ["email", "name", "role", "active", "addedByUid", "createdAt", "updatedAt"]
+    },
+    "StatusAudit": {
+      "title": "StatusAudit",
+      "description": "Registro imutável de auditoria das alterações de status em Ordens de Serviço.",
+      "type": "object",
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 32,
+          "pattern": "^OS-[0-9]{4}-[0-9]{4,6}$",
+          "description": "Número do protocolo da Ordem de Serviço."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Recebida", "Em Triagem", "Em Execução", "Aguardando Peça", "Concluída"],
+          "description": "Novo status atribuído à Ordem de Serviço."
+        },
+        "assignedTechnician": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Técnico ou empresa responsável."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "Parecer técnico registrado na atualização."
+        },
+        "updatedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID do operador autenticado."
+        },
+        "updatedByEmail": {
+          "type": "string",
+          "format": "email",
+          "minLength": 5,
+          "maxLength": 160,
+          "description": "E-mail do operador autenticado."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp do registro definido pelo servidor."
+        }
+      },
+      "required": ["protocol", "status", "assignedTechnician", "note", "updatedByUid", "updatedByEmail", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Perfis de administradores com acesso total ao painel de gestão."
+    },
+    "/staff_members/{memberId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Diretório restrito de membros autorizados da equipe de manutenção."
+    },
+    "/status_audits/{auditId}": {
+      "schema": { "$ref": "#/entities/StatusAudit" },
+      "description": "Trilha de auditoria imutável das atualizações de status de OS."
+    }
+  }
+}

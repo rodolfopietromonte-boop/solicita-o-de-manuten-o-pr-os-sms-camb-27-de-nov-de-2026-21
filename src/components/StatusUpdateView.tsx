@@ -1,0 +1,1021 @@
+import { useCallback, useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  Lock,
+  LogOut,
+  Mail,
+  Printer,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Trash2,
+  UserPlus,
+  Wrench,
+} from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
+import { ORDER_STATUS_STEPS } from '../data/catalog';
+import { MASTER_ADMIN_EMAIL, recordStatusAudit } from '../lib/firebase';
+import type {
+  Discipline,
+  MaintenanceOrder,
+  OrderStatus,
+} from '../types/maintenance';
+
+interface StaffEntry {
+  email: string;
+  name: string;
+  role: 'master' | 'technician';
+  active: boolean;
+  addedAt: string;
+}
+
+interface StatusUpdateViewProps {
+  orders: MaintenanceOrder[];
+  isLoading: boolean;
+  initialProtocol?: string | null;
+  onRefresh: () => void;
+  onOpenPrint: (order: MaintenanceOrder) => void;
+  onOrderUpdated: (updated: MaintenanceOrder) => void;
+}
+
+const STATUS_TEXT_STYLE: Record<OrderStatus, string> = {
+  Recebida: 'text-slate-700',
+  'Em Triagem': 'text-amber-700',
+  'Em Execução': 'text-sky-700',
+  'Aguardando Peça': 'text-amber-800',
+  Concluída: 'text-emerald-700',
+};
+
+const QUICK_TECH_NOTES = [
+  'Chamado recebido e encaminhado para triagem técnica.',
+  'Equipe técnica em atendimento no local.',
+  'Aguardando aquisição / fornecimento de peça de reposição.',
+  'Serviço executado e testado em conjunto com a unidade.',
+];
+
+function mapFirebaseAuthError(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: string }).code)
+      : '';
+
+  switch (code) {
+    case 'auth/operation-not-allowed':
+      return 'O login por E-mail e Senha ainda precisa ser ativado no Firebase Console (Authentication → Sign-in method → E-mail/senha).';
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+    case 'auth/user-not-found':
+      return 'E-mail ou senha inválidos, ou o usuário ainda não foi cadastrado no Firebase Authentication.';
+    case 'auth/too-many-requests':
+      return 'Muitas tentativas seguidas. Aguarde alguns minutos antes de tentar novamente.';
+    case 'auth/popup-closed-by-user':
+      return 'Janela de login com Google fechada antes da conclusão.';
+    case 'auth/invalid-email':
+      return 'Informe um endereço de e-mail válido.';
+    default:
+      return err instanceof Error
+        ? err.message
+        : 'Não foi possível autenticar no momento.';
+  }
+}
+
+export function StatusUpdateView({
+  orders,
+  isLoading,
+  initialProtocol,
+  onRefresh,
+  onOpenPrint,
+  onOrderUpdated,
+}: StatusUpdateViewProps) {
+  const {
+    user,
+    authReady,
+    staffProfile,
+    isCheckingStaff,
+    staffError,
+    signInWithEmail,
+    signInWithGoogle,
+    sendResetPassword,
+    sendVerification,
+    logout,
+    getIdToken,
+  } = useAuth();
+
+  // Login form state
+  const [loginEmail, setLoginEmail] = useState(MASTER_ADMIN_EMAIL);
+  const [loginPassword, setLoginPassword] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authMessage, setAuthMessage] = useState<string | null>(null);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [verificationSent, setVerificationSent] = useState(false);
+  const [verificationErr, setVerificationErr] = useState<string | null>(null);
+
+  // Orders filter & selection
+  const [query, setQuery] = useState(initialProtocol || '');
+  const [disciplineFilter, setDisciplineFilter] = useState<'all' | Discipline>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
+  const [selectedProtocol, setSelectedProtocol] = useState<string | null>(
+    initialProtocol || null
+  );
+
+  // Status update form
+  const [nextStatus, setNextStatus] = useState<OrderStatus>('Em Triagem');
+  const [techName, setTechName] = useState('');
+  const [techNote, setTechNote] = useState('');
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
+  const [updateErr, setUpdateErr] = useState<string | null>(null);
+
+  // Master staff management
+  const [staffList, setStaffList] = useState<StaffEntry[]>([]);
+  const [newStaffEmail, setNewStaffEmail] = useState('');
+  const [newStaffName, setNewStaffName] = useState('');
+  const [staffActionMsg, setStaffActionMsg] = useState<string | null>(null);
+  const [staffBusy, setStaffBusy] = useState(false);
+
+  useEffect(() => {
+    if (initialProtocol) {
+      setSelectedProtocol(initialProtocol);
+      setQuery(initialProtocol);
+    }
+  }, [initialProtocol]);
+
+  const loadStaffList = useCallback(async () => {
+    if (!staffProfile?.isMaster) return;
+    try {
+      const token = await getIdToken();
+      if (!token) return;
+      const res = await fetch('/api/admin/staff', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const json = await res.json();
+        setStaffList(Array.isArray(json.staff) ? json.staff : []);
+      }
+    } catch {
+      // ignore transient errors
+    }
+  }, [getIdToken, staffProfile?.isMaster]);
+
+  useEffect(() => {
+    if (staffProfile?.isMaster) {
+      void loadStaffList();
+    }
+  }, [staffProfile?.isMaster, loadStaffList]);
+
+  const filtered = orders.filter((order) => {
+    if (disciplineFilter !== 'all' && order.discipline !== disciplineFilter) {
+      return false;
+    }
+    if (statusFilter !== 'all' && order.status !== statusFilter) {
+      return false;
+    }
+    if (!query.trim()) return true;
+    const q = query.trim().toLowerCase();
+    return (
+      order.protocol.toLowerCase().includes(q) ||
+      order.unit.toLowerCase().includes(q) ||
+      order.sectorLocation.toLowerCase().includes(q) ||
+      order.requesterName.toLowerCase().includes(q) ||
+      order.title.toLowerCase().includes(q) ||
+      (order.equipmentName || '').toLowerCase().includes(q) ||
+      (order.assetTag || '').toLowerCase().includes(q) ||
+      (order.serialNumber || '').toLowerCase().includes(q) ||
+      (order.manufacturer || '').toLowerCase().includes(q) ||
+      (order.model || '').toLowerCase().includes(q) ||
+      (order.buildingSpecialty || '').toLowerCase().includes(q)
+    );
+  });
+
+  const selectedOrder =
+    filtered.find((o) => o.protocol === selectedProtocol) ||
+    filtered[0] ||
+    null;
+
+  useEffect(() => {
+    if (selectedOrder) {
+      setNextStatus(selectedOrder.status);
+      setTechName(
+        selectedOrder.assignedTechnician === 'Aguardando designação'
+          ? ''
+          : selectedOrder.assignedTechnician
+      );
+      setTechNote('');
+      setUpdateMsg(null);
+      setUpdateErr(null);
+    }
+  }, [selectedOrder?.protocol]);
+
+  const handleEmailLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthMessage(null);
+    setAuthBusy(true);
+    try {
+      await signInWithEmail(loginEmail, loginPassword);
+      setLoginPassword('');
+    } catch (err) {
+      setAuthError(mapFirebaseAuthError(err));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    setAuthError(null);
+    setAuthMessage(null);
+    setAuthBusy(true);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      setAuthError(mapFirebaseAuthError(err));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleResetPassword = async () => {
+    setAuthError(null);
+    setAuthMessage(null);
+    if (!loginEmail.trim()) {
+      setAuthError('Informe o e-mail para enviar a redefinição de senha.');
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      await sendResetPassword(loginEmail);
+      setAuthMessage(
+        `Link de redefinição de senha enviado para ${loginEmail.trim()}.`
+      );
+    } catch (err) {
+      setAuthError(mapFirebaseAuthError(err));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleUpdateProgress = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedOrder || !user) return;
+    setIsUpdating(true);
+    setUpdateMsg(null);
+    setUpdateErr(null);
+
+    try {
+      const token = await getIdToken();
+      if (!token) {
+        throw new Error('Sessão expirada. Faça login novamente.');
+      }
+
+      const resolvedTechnician =
+        techName.trim() || selectedOrder.assignedTechnician;
+      const resolvedNote =
+        techNote.trim() || `Status atualizado para "${nextStatus}".`;
+
+      const res = await fetch(
+        `/api/orders/${encodeURIComponent(selectedOrder.protocol)}/progress`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            status: nextStatus,
+            assignedTechnician: resolvedTechnician,
+            note: resolvedNote,
+            actor: techName.trim() || staffProfile?.name || 'Equipe Técnica',
+          }),
+        }
+      );
+
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || 'Falha ao atualizar status.');
+      }
+
+      onOrderUpdated(json.order as MaintenanceOrder);
+
+      if (user.emailVerified) {
+        void recordStatusAudit({
+          user,
+          protocol: selectedOrder.protocol,
+          status: nextStatus,
+          assignedTechnician: resolvedTechnician,
+          note: resolvedNote,
+        }).catch(() => {
+          // Non-blocking audit sync
+        });
+      }
+
+      setTechNote('');
+      setUpdateMsg(
+        `OS ${selectedOrder.protocol} atualizada para "${nextStatus}".`
+      );
+    } catch (err) {
+      setUpdateErr(
+        err instanceof Error ? err.message : 'Erro ao atualizar andamento.'
+      );
+    } finally {
+      setIsUpdating(false);
+    }
+  };
+
+  const handleAddStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newStaffEmail.trim()) return;
+    setStaffBusy(true);
+    setStaffActionMsg(null);
+    try {
+      const token = await getIdToken();
+      if (!token) return;
+      const res = await fetch('/api/admin/staff', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          email: newStaffEmail.trim(),
+          name: newStaffName.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || 'Erro ao autorizar usuário.');
+      }
+      setStaffList(json.staff || []);
+      setNewStaffEmail('');
+      setNewStaffName('');
+      setStaffActionMsg('Membro autorizado adicionado à equipe.');
+    } catch (err) {
+      setStaffActionMsg(
+        err instanceof Error ? err.message : 'Falha ao adicionar usuário.'
+      );
+    } finally {
+      setStaffBusy(false);
+    }
+  };
+
+  const handleRemoveStaff = async (email: string) => {
+    setStaffBusy(true);
+    setStaffActionMsg(null);
+    try {
+      const token = await getIdToken();
+      if (!token) return;
+      const res = await fetch(
+        `/api/admin/staff/${encodeURIComponent(email)}`,
+        {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      const json = await res.json();
+      if (!res.ok) {
+        throw new Error(json.error || 'Erro ao remover membro.');
+      }
+      setStaffList(json.staff || []);
+      setStaffActionMsg('Membro removido da equipe.');
+    } catch (err) {
+      setStaffActionMsg(
+        err instanceof Error ? err.message : 'Falha ao remover membro.'
+      );
+    } finally {
+      setStaffBusy(false);
+    }
+  };
+
+  // 1. Auth booting state
+  if (!authReady || (user && isCheckingStaff && !staffProfile)) {
+    return (
+      <div className="max-w-md mx-auto bg-white border border-slate-200 rounded-lg p-6 space-y-3">
+        <div className="h-5 w-48 bg-slate-100 rounded" />
+        <div className="h-10 w-full bg-slate-100 rounded" />
+        <div className="h-10 w-full bg-slate-100 rounded" />
+      </div>
+    );
+  }
+
+  // 2. Unauthenticated Login Gate
+  if (!user) {
+    return (
+      <div className="max-w-md mx-auto bg-white border border-slate-200 rounded-lg p-6 sm:p-7 space-y-5">
+        <div className="flex items-start gap-3 border-b border-slate-200 pb-4">
+          <div className="p-2.5 rounded-md bg-[#0F4C81]/10 text-[#0F4C81] shrink-0">
+            <Lock className="w-5 h-5" />
+          </div>
+          <div>
+            <h1 className="text-lg font-bold text-slate-900">
+              Acesso Restrito · Atualizar Status
+            </h1>
+            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+              Área exclusiva para a equipe de manutenção e almoxarifado registrar andamentos nas Ordens de Serviço.
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={handleEmailLogin} className="space-y-4">
+          <div>
+            <label
+              htmlFor="auth-email"
+              className="block text-xs font-semibold text-slate-700 mb-1"
+            >
+              E-mail institucional
+            </label>
+            <input
+              id="auth-email"
+              type="email"
+              required
+              autoComplete="email"
+              value={loginEmail}
+              onChange={(e) => setLoginEmail(e.target.value)}
+              placeholder={MASTER_ADMIN_EMAIL}
+              className="w-full text-sm text-slate-900 bg-white border border-slate-300 rounded-md px-3 py-2 min-h-[42px] focus:outline-none focus:border-[#0F4C81]"
+            />
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label
+                htmlFor="auth-password"
+                className="block text-xs font-semibold text-slate-700"
+              >
+                Senha
+              </label>
+              <button
+                type="button"
+                onClick={handleResetPassword}
+                disabled={authBusy}
+                className="text-[11px] font-medium text-[#0F4C81] hover:underline cursor-pointer"
+              >
+                Esqueci minha senha
+              </button>
+            </div>
+            <input
+              id="auth-password"
+              type="password"
+              required
+              autoComplete="current-password"
+              value={loginPassword}
+              onChange={(e) => setLoginPassword(e.target.value)}
+              placeholder="Digite sua senha"
+              className="w-full text-sm text-slate-900 bg-white border border-slate-300 rounded-md px-3 py-2 min-h-[42px] focus:outline-none focus:border-[#0F4C81]"
+            />
+          </div>
+
+          {authError ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2 text-xs font-medium text-red-800 bg-red-50 border border-red-200 rounded-md p-3"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{authError}</span>
+            </div>
+          ) : null}
+
+          {authMessage ? (
+            <div className="flex items-start gap-2 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md p-3">
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{authMessage}</span>
+            </div>
+          ) : null}
+
+          <button
+            type="submit"
+            disabled={authBusy}
+            className="w-full min-h-[42px] px-4 py-2 text-sm font-semibold text-white bg-[#0F4C81] rounded-md hover:bg-[#0c3c66] disabled:opacity-60 transition-colors cursor-pointer"
+          >
+            {authBusy ? 'Autenticando...' : 'Entrar no Painel de Atualização'}
+          </button>
+        </form>
+
+        <div className="relative py-1">
+          <div className="absolute inset-0 flex items-center">
+            <div className="w-full border-t border-slate-200" />
+          </div>
+          <div className="relative flex justify-center text-[11px]">
+            <span className="bg-white px-2 text-slate-500">ou</span>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleGoogleLogin}
+          disabled={authBusy}
+          className="w-full min-h-[40px] px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-60 transition-colors cursor-pointer"
+        >
+          Entrar com Conta Google Autorizada
+        </button>
+      </div>
+    );
+  }
+
+  // 3. Authenticated but NOT authorized staff
+  if (!staffProfile?.authorized) {
+    return (
+      <div className="max-w-md mx-auto bg-white border border-slate-200 rounded-lg p-6 space-y-4">
+        <div className="flex items-start gap-3">
+          <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
+          <div>
+            <h2 className="text-base font-bold text-slate-900">
+              Acesso não autorizado
+            </h2>
+            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+              A conta <strong className="text-slate-900">{user.email}</strong> está autenticada, mas não possui permissão para atualizar Ordens de Serviço.
+            </p>
+            {staffError ? (
+              <p className="text-xs text-red-700 mt-2">{staffError}</p>
+            ) : null}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => void logout()}
+          className="inline-flex items-center gap-2 min-h-[38px] px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 cursor-pointer"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+          <span>Sair e Entrar com Outra Conta</span>
+        </button>
+      </div>
+    );
+  }
+
+  // Status counts for authorized team queue
+  const countByStatus = ORDER_STATUS_STEPS.reduce(
+    (acc, step) => {
+      acc[step] = orders.filter((o) => o.status === step).length;
+      return acc;
+    },
+    {} as Record<OrderStatus, number>
+  );
+
+  // 4. Authorized Staff Management Workspace
+  return (
+    <div className="space-y-5">
+      {/* Authenticated Session Strip */}
+      <div className="bg-white border border-slate-200 rounded-lg p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="p-2 rounded-md bg-emerald-50 text-emerald-700 shrink-0">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-lg font-bold text-slate-900">
+                  Gestão e Atualização de Status
+                </h1>
+                <span className="text-[11px] font-semibold text-[#0F4C81] border border-[#0F4C81]/30 bg-[#0F4C81]/5 px-2 py-0.5 rounded">
+                  {staffProfile.isMaster ? 'Usuário Master' : 'Equipe Técnica'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Conectado como <strong className="text-slate-900">{staffProfile.email}</strong>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={isLoading}
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-300 rounded-md hover:bg-slate-100 whitespace-nowrap cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+              <span>Atualizar Lista</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 whitespace-nowrap cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sair</span>
+            </button>
+          </div>
+        </div>
+
+        {!user.emailVerified ? (
+          <div className="flex flex-col gap-2 bg-amber-50 border border-amber-200 rounded-md px-3.5 py-2.5 text-xs text-amber-900">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span>
+                Seu e-mail ainda não está marcado como verificado no Firebase. Para sincronizar registros de auditoria no Firestore, confirme o link de verificação.
+              </span>
+              <button
+                type="button"
+                disabled={verificationSent}
+                onClick={async () => {
+                  setVerificationErr(null);
+                  try {
+                    await sendVerification();
+                    setVerificationSent(true);
+                  } catch (err) {
+                    setVerificationErr(mapFirebaseAuthError(err));
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold bg-white border border-amber-300 rounded hover:bg-amber-100 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Mail className="w-3.5 h-3.5" />
+                <span>
+                  {verificationSent ? 'E-mail de verificação enviado' : 'Enviar verificação'}
+                </span>
+              </button>
+            </div>
+            {verificationErr ? (
+              <p className="text-[11px] font-medium text-red-700">{verificationErr}</p>
+            ) : null}
+          </div>
+        ) : null}
+
+        {/* Queue Status Summary */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 pt-1">
+          {ORDER_STATUS_STEPS.map((step) => (
+            <button
+              key={step}
+              type="button"
+              onClick={() =>
+                setStatusFilter((prev) => (prev === step ? 'all' : step))
+              }
+              className={`text-left p-2.5 rounded-md border transition-colors cursor-pointer ${
+                statusFilter === step
+                  ? 'border-[#0F4C81] bg-[#0F4C81]/[0.05]'
+                  : 'border-slate-200 bg-slate-50 hover:bg-slate-100'
+              }`}
+            >
+              <div className="text-[11px] font-medium text-slate-600 truncate">
+                {step}
+              </div>
+              <div className="font-mono-tabular text-lg font-bold text-slate-900 mt-0.5">
+                {countByStatus[step]}
+              </div>
+            </button>
+          ))}
+        </div>
+
+        {/* Search & Filters */}
+        <div className="flex flex-col lg:flex-row gap-3">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Filtrar por protocolo, unidade, equipamento, patrimônio ou solicitante..."
+              className="w-full pl-9 pr-3 py-2 text-sm text-slate-900 bg-white border border-slate-300 rounded-md focus:outline-none focus:border-[#0F4C81] min-h-[42px]"
+            />
+          </div>
+
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-md border border-slate-200 shrink-0 overflow-x-auto">
+            {(
+              [
+                ['all', 'Todas'],
+                ['predial', 'Predial'],
+                ['equipamento_medico', 'Equip. Médicos'],
+              ] as const
+            ).map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setDisciplineFilter(val)}
+                className={`px-3 py-1.5 text-xs font-semibold rounded transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  disciplineFilter === val
+                    ? 'bg-white text-[#0F4C81] shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Main Orders & Update Workspace */}
+      {filtered.length === 0 ? (
+        <div className="bg-white border border-dashed border-slate-300 rounded-lg py-12 px-6 text-center">
+          <h2 className="text-base font-bold text-slate-900">
+            Nenhuma Ordem de Serviço encontrada
+          </h2>
+          <p className="text-sm text-slate-600 mt-1">
+            {orders.length === 0
+              ? 'Ainda não há solicitações cadastradas para atualização.'
+              : 'Ajuste os filtros ou a busca para visualizar as ordens.'}
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          {/* Orders List */}
+          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                    <th className="py-2.5 px-3 font-semibold whitespace-nowrap">Protocolo</th>
+                    <th className="py-2.5 px-3 font-semibold">Ocorrência / Unidade</th>
+                    <th className="py-2.5 px-3 font-semibold whitespace-nowrap">Prioridade</th>
+                    <th className="py-2.5 px-3 font-semibold whitespace-nowrap">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filtered.map((order) => {
+                    const isSelected = selectedOrder?.protocol === order.protocol;
+                    return (
+                      <tr
+                        key={order.protocol}
+                        onClick={() => setSelectedProtocol(order.protocol)}
+                        className={`cursor-pointer transition-colors ${
+                          isSelected
+                            ? 'bg-[#0F4C81]/[0.06]'
+                            : 'hover:bg-slate-50'
+                        }`}
+                      >
+                        <td className="py-3 px-3 align-top whitespace-nowrap">
+                          <div className="font-mono-tabular font-bold text-[#0F4C81]">
+                            {order.protocol}
+                          </div>
+                          <div className="font-mono-tabular text-[11px] text-slate-500 mt-0.5">
+                            {order.createdAt}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 align-top min-w-[200px]">
+                          <div className="font-semibold text-slate-900">
+                            {order.title}
+                          </div>
+                          <div className="text-slate-600 mt-0.5">
+                            {order.discipline === 'predial'
+                              ? `Predial · ${order.buildingSpecialty}`
+                              : `Equip. Médico · ${order.equipmentName}`}
+                          </div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">
+                            {order.unit} — {order.sectorLocation}
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 align-top whitespace-nowrap font-medium text-slate-800">
+                          {order.priority}
+                        </td>
+                        <td className="py-3 px-3 align-top whitespace-nowrap">
+                          <span className={`font-semibold ${STATUS_TEXT_STYLE[order.status]}`}>
+                            {order.status}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Right Panel: Technical Update Form & Timeline */}
+          {selectedOrder ? (
+            <aside className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5 space-y-5">
+              <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3.5">
+                <div>
+                  <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                    Ordem Selecionada
+                  </div>
+                  <h2 className="font-mono-tabular text-lg font-bold text-[#0F4C81]">
+                    {selectedOrder.protocol}
+                  </h2>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    {selectedOrder.unit} · {selectedOrder.sectorLocation}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onOpenPrint(selectedOrder)}
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-300 rounded-md hover:bg-slate-100 whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Imprimir</span>
+                </button>
+              </div>
+
+              <form onSubmit={handleUpdateProgress} className="space-y-3.5">
+                <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+                  <Wrench className="w-3.5 h-3.5 text-[#0F4C81]" />
+                  <span>Atualizar Andamento da OS</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label
+                      htmlFor="mgmt-status"
+                      className="block text-[11px] font-semibold text-slate-600 mb-1"
+                    >
+                      Novo Status
+                    </label>
+                    <select
+                      id="mgmt-status"
+                      value={nextStatus}
+                      onChange={(e) => setNextStatus(e.target.value as OrderStatus)}
+                      className="w-full text-xs text-slate-900 bg-white border border-slate-300 rounded-md px-2.5 py-2 min-h-[38px]"
+                    >
+                      {ORDER_STATUS_STEPS.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="mgmt-tech"
+                      className="block text-[11px] font-semibold text-slate-600 mb-1"
+                    >
+                      Técnico / Empresa
+                    </label>
+                    <input
+                      id="mgmt-tech"
+                      type="text"
+                      placeholder="Nome do responsável"
+                      value={techName}
+                      onChange={(e) => setTechName(e.target.value)}
+                      className="w-full text-xs text-slate-900 bg-white border border-slate-300 rounded-md px-2.5 py-2 min-h-[38px]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="mgmt-note"
+                    className="block text-[11px] font-semibold text-slate-600 mb-1"
+                  >
+                    Parecer / Observação Técnica
+                  </label>
+                  <textarea
+                    id="mgmt-note"
+                    rows={3}
+                    placeholder="Descreva o diagnóstico, providências tomadas ou motivo de aguardo..."
+                    value={techNote}
+                    onChange={(e) => setTechNote(e.target.value)}
+                    className="w-full text-xs text-slate-900 bg-white border border-slate-300 rounded-md px-2.5 py-2 resize-y"
+                  />
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {QUICK_TECH_NOTES.map((tpl) => (
+                      <button
+                        key={tpl}
+                        type="button"
+                        onClick={() => setTechNote(tpl)}
+                        className="px-2 py-1 text-[11px] text-slate-700 bg-slate-50 border border-slate-200 rounded hover:border-[#0F4C81] hover:text-[#0F4C81] cursor-pointer text-left"
+                      >
+                        {tpl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {updateErr ? (
+                  <div className="flex items-start gap-1.5 text-xs font-medium text-red-800 bg-red-50 border border-red-200 rounded px-2.5 py-2">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    <span>{updateErr}</span>
+                  </div>
+                ) : null}
+
+                {updateMsg ? (
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded px-2.5 py-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>{updateMsg}</span>
+                  </div>
+                ) : null}
+
+                <button
+                  type="submit"
+                  disabled={isUpdating}
+                  className="w-full min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[#0F4C81] rounded-md hover:bg-[#0c3c66] disabled:opacity-60 transition-colors cursor-pointer"
+                >
+                  {isUpdating ? 'Salvando atualização...' : 'Salvar Atualização de Status'}
+                </button>
+              </form>
+
+              <div className="pt-3 border-t border-slate-200">
+                <h3 className="text-xs font-bold text-slate-800 mb-2.5 flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-[#0F4C81]" />
+                  <span>Histórico de Movimentações</span>
+                </h3>
+                <ol className="space-y-2.5 border-l border-slate-200 ml-2 pl-4">
+                  {[...selectedOrder.timeline].reverse().map((evt) => (
+                    <li key={evt.id} className="text-xs">
+                      <span className="font-mono-tabular text-[11px] text-slate-500">
+                        {evt.at}
+                      </span>
+                      <span className="mx-1.5 text-slate-300">·</span>
+                      <span className={`font-semibold ${STATUS_TEXT_STYLE[evt.status]}`}>
+                        {evt.status}
+                      </span>
+                      <p className="text-slate-700 mt-0.5 leading-snug">{evt.note}</p>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        Por: {evt.actor}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            </aside>
+          ) : null}
+        </div>
+      )}
+
+      {/* Master User Staff Authorization Management */}
+      {staffProfile.isMaster ? (
+        <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+          <div className="border-b border-slate-200 pb-3">
+            <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+              <UserPlus className="w-4 h-4 text-[#0F4C81]" />
+              <span>Usuários Autorizados a Atualizar Status (Master)</span>
+            </h2>
+            <p className="text-xs text-slate-600 mt-0.5">
+              Adicione outros e-mails da equipe de manutenção para que também possam acessar esta aba (via Google ou E-mail/Senha cadastrado no Firebase).
+            </p>
+          </div>
+
+          <form
+            onSubmit={handleAddStaff}
+            className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end"
+          >
+            <div>
+              <label
+                htmlFor="staff-email"
+                className="block text-[11px] font-semibold text-slate-600 mb-1"
+              >
+                E-mail do membro
+              </label>
+              <input
+                id="staff-email"
+                type="email"
+                required
+                placeholder="tecnico@cambe.pr.gov.br"
+                value={newStaffEmail}
+                onChange={(e) => setNewStaffEmail(e.target.value)}
+                className="w-full text-xs text-slate-900 bg-white border border-slate-300 rounded-md px-3 py-2 min-h-[38px]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="staff-name"
+                className="block text-[11px] font-semibold text-slate-600 mb-1"
+              >
+                Nome / Setor
+              </label>
+              <input
+                id="staff-name"
+                type="text"
+                placeholder="Ex.: João · Manutenção Predial"
+                value={newStaffName}
+                onChange={(e) => setNewStaffName(e.target.value)}
+                className="w-full text-xs text-slate-900 bg-white border border-slate-300 rounded-md px-3 py-2 min-h-[38px]"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={staffBusy}
+              className="min-h-[38px] px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
+            >
+              Autorizar E-mail
+            </button>
+          </form>
+
+          {staffActionMsg ? (
+            <p className="text-xs font-medium text-[#0F4C81]">{staffActionMsg}</p>
+          ) : null}
+
+          <div className="divide-y divide-slate-100 border border-slate-200 rounded-md">
+            {staffList.map((member) => (
+              <div
+                key={member.email}
+                className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
+              >
+                <div className="min-w-0">
+                  <div className="font-semibold text-slate-900 truncate">
+                    {member.name}
+                  </div>
+                  <div className="font-mono-tabular text-[11px] text-slate-500 truncate">
+                    {member.email} · {member.role === 'master' ? 'Master' : 'Equipe Técnica'}
+                  </div>
+                </div>
+                {member.role !== 'master' ? (
+                  <button
+                    type="button"
+                    disabled={staffBusy}
+                    onClick={() => void handleRemoveStaff(member.email)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50 rounded cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Remover</span>
+                  </button>
+                ) : null}
+              </div>
+            ))}
+          </div>
+        </section>
+      ) : null}
+    </div>
+  );
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Solicitação de Manutenção – Pré-OS | SMS Cambé",
+  "description": "Aplicativo web institucional da Secretaria Municipal de Saúde de Cambé (PR) para abertura, registro de protocolo e exportação em A4 de Pré-Ordens de Serviço de manutenção predial e de equipamentos médicos.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
