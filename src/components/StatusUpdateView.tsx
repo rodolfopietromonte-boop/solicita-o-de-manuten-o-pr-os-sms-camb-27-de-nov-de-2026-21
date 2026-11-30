@@ -225,44 +225,44 @@ export function StatusUpdateView({
       await signInWithEmail(loginEmail, loginPassword);
       setLoginPassword('');
     } catch (err) {
-          setAuthError(mapAuthError(err));
-        } finally {
-          setAuthBusy(false);
-        }
-      };
-    
-      const handleGoogleLogin = async () => {
-        setAuthError(null);
-        setAuthMessage(null);
-        setAuthBusy(true);
-        try {
-          await signInWithGoogle();
-        } catch (err) {
-          setAuthError(mapAuthError(err));
-        } finally {
-          setAuthBusy(false);
-        }
-      };
-    
-      const handleResetPassword = async () => {
-        setAuthError(null);
-        setAuthMessage(null);
-        if (!loginEmail.trim()) {
-          setAuthError('Informe o e-mail para enviar a redefinição de senha.');
-          return;
-        }
-        setAuthBusy(true);
-        try {
-          await sendResetPassword(loginEmail);
-          setAuthMessage(
-            `Link de redefinição de senha enviado para ${loginEmail.trim()}.`
-          );
-        } catch (err) {
-          setAuthError(mapAuthError(err));
-        } finally {
-          setAuthBusy(false);
-        }
-      };
+      setAuthError(mapAuthError(err));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleGoogleLogin = async () => {
+    setAuthError(null);
+    setAuthMessage(null);
+    setAuthBusy(true);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      setAuthError(mapAuthError(err));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+
+  const handleResetPassword = async () => {
+    setAuthError(null);
+    setAuthMessage(null);
+    if (!loginEmail.trim()) {
+      setAuthError('Informe o e-mail para enviar a redefinição de senha.');
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      await sendResetPassword(loginEmail);
+      setAuthMessage(
+        `Link de redefinição de senha enviado para ${loginEmail.trim()}.`
+      );
+    } catch (err) {
+      setAuthError(mapAuthError(err));
+    } finally {
+      setAuthBusy(false);
+    }
+  };
 
   const handleUpdateProgress = async (e: React.FormEvent) => {
     e.preventDefault();

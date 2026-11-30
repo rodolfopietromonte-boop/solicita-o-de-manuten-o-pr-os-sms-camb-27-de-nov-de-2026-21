@@ -63,11 +63,11 @@ export async function signInWithPassword(
  * Initiates a redirect to Google; the session is established on return.
  */
 export async function signInWithGoogle(): Promise<void> {
+  assertConfigured();
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
-      // Redirect back to the same origin after auth
-      redirectTo: window.location.origin,
+      redirectTo: new URL('/', window.location.origin).href,
     },
   });
 
@@ -82,9 +82,9 @@ export async function signInWithGoogle(): Promise<void> {
  * Sends a reset link to the supplied email address.
  */
 export async function resetPasswordForEmail(email: string): Promise<void> {
+  assertConfigured();
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    // Redirect to the app after the user resets their password
-    redirectTo: window.location.origin + '/auth/callback',
+    redirectTo: new URL('/', window.location.origin).href,
   });
 
   if (error) {
@@ -99,6 +99,7 @@ export async function resetPasswordForEmail(email: string): Promise<void> {
  * this may have no effect or send a confirmation email.
  */
 export async function resendSignUpEmail(email: string): Promise<void> {
+  assertConfigured();
   const { error } = await supabase.auth.resend({
     type: 'signup',
     email,
@@ -114,6 +115,7 @@ export async function resendSignUpEmail(email: string): Promise<void> {
  * Sign out the current user.
  */
 export async function signOut(): Promise<void> {
+  assertConfigured();
   const { error } = await supabase.auth.signOut();
 
   if (error) {

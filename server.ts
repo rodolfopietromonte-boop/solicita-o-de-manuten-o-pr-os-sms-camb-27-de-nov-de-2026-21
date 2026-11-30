@@ -21,19 +21,21 @@ const SUPABASE_URL = (
   process.env.VITE_SUPABASE_URL ||
   ''
 ).trim();
-const SUPABASE_SERVICE_ROLE_KEY = (
-  process.env.SUPABASE_SERVICE_ROLE_KEY || ''
+const SUPABASE_AUTH_KEY = (
+  process.env.SUPABASE_ANON_KEY ||
+  process.env.VITE_SUPABASE_ANON_KEY ||
+  ''
 ).trim();
 
-let supabaseAdmin: SupabaseClient | null = null;
+let supabaseAuthClient: SupabaseClient | null = null;
 
-function getSupabaseAdmin(): SupabaseClient | null {
-  if (supabaseAdmin) return supabaseAdmin;
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return null;
-  supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+function getSupabaseAuthClient(): SupabaseClient | null {
+  if (supabaseAuthClient) return supabaseAuthClient;
+  if (!SUPABASE_URL || !SUPABASE_AUTH_KEY) return null;
+  supabaseAuthClient = createClient(SUPABASE_URL, SUPABASE_AUTH_KEY, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  return supabaseAdmin;
+  return supabaseAuthClient;
 }
 
 interface StaffEntry {
@@ -182,16 +184,16 @@ async function requireAuthorizedStaff(
   }
 
   try {
-    const admin = getSupabaseAdmin();
-    if (!admin) {
+    const supabaseAuth = getSupabaseAuthClient();
+    if (!supabaseAuth) {
       res.status(503).json({
         error:
-          'Autenticação Supabase não configurada no servidor (defina SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY).',
+          'Autenticação Supabase não configurada no servidor (defina SUPABASE_URL e SUPABASE_ANON_KEY).',
       });
       return;
     }
 
-    const { data, error } = await admin.auth.getUser(match[1]);
+    const { data, error } = await supabaseAuth.auth.getUser(match[1]);
     if (error || !data.user) {
       res.status(401).json({
         error: 'Sessão expirada ou inválida. Faça login novamente.',

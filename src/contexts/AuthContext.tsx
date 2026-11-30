@@ -49,7 +49,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isCheckingStaff, setIsCheckingStaff] = useState(false);
   const [staffError, setStaffError] = useState<string | null>(null);
 
-  const verifyStaffAccess = useCallback(async (supabaseUser: User | null) => {
+  const verifyStaffAccess = useCallback(async (
+    supabaseUser: User | null,
+    accessToken?: string
+  ) => {
     if (!supabaseUser) {
       setStaffProfile(null);
       setStaffError(null);
@@ -60,8 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsCheckingStaff(true);
     setStaffError(null);
     try {
-      const session = await getSession();
-      const token = session?.access_token;
+      const token = accessToken || (await getSession())?.access_token;
       if (!token) {
         setStaffProfile({
           authorized: false,
@@ -105,7 +107,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(session?.user ?? null);
       setAuthReady(true);
       if (session?.user) {
-        void verifyStaffAccess(session.user);
+        void verifyStaffAccess(session.user, session.access_token);
       }
     });
 
@@ -116,7 +118,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(session?.user ?? null);
       setAuthReady(true);
       if (session?.user) {
-        void verifyStaffAccess(session.user);
+        void verifyStaffAccess(session.user, session.access_token);
       } else {
         setStaffProfile(null);
         setStaffError(null);
