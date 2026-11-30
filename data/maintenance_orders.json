@@ -60,5 +60,36 @@
         "note": "Solicitação aberta via Central de Manutenção (Manutenção Predial)."
       }
     ]
+  },
+  {
+    "protocol": "OS-2026-0003",
+    "createdAt": "30/11/2026 13:57",
+    "updatedAt": "30/11/2026 13:57",
+    "slaTarget": "Atendimento imediato (até 2h)",
+    "status": "Recebida",
+    "discipline": "predial",
+    "unit": "24 HORAS",
+    "sectorLocation": "Sala de Acolhimento / Triagem",
+    "requesterName": "RODOLFO DE PIETRO MONTE",
+    "requesterContact": "rodolfo_pietro@hotmail.com",
+    "localSupervisor": "",
+    "buildingSpecialty": "Dedetização / Controle de Pragas / Limpeza de Caixa d'Água",
+    "interventionType": "Corretiva Programada",
+    "operationalImpact": "Atendimento parcialmente restringido",
+    "referencePoint": "",
+    "priority": "Emergência",
+    "title": "Não gela",
+    "description": "hahahahahaha",
+    "accessNotes": "",
+    "assignedTechnician": "Aguardando designação",
+    "timeline": [
+      {
+        "id": "evt-b589b9b7-cb0e-411a-8bee-7fe47ee5c72d",
+        "at": "30/11/2026 13:57",
+        "status": "Recebida",
+        "actor": "RODOLFO DE PIETRO MONTE",
+        "note": "Solicitação aberta via Central de Manutenção (Manutenção Predial)."
+      }
+    ]
   }
 ]

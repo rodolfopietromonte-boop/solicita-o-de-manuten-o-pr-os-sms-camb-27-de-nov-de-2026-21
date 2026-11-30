@@ -320,7 +320,7 @@ export function PrintableOrderView({
           <h3 className="print-section-title text-[12.5px] font-bold text-[#0F4C81] border-b border-[#cbd5e1] pb-1 mb-2">
             03. Descrição da Ocorrência
           </h3>
-          <div className="text-[12.5px] font-semibold text-[#0f172a] mb-1.5">
+          <div className="print-desc-title text-[12.5px] font-semibold text-[#0f172a] mb-1.5">
             {order.title}
           </div>
           <div className="print-desc-box text-[12px] text-[#0f172a] border border-[#cbd5e1] rounded p-3 bg-white whitespace-pre-wrap leading-relaxed">

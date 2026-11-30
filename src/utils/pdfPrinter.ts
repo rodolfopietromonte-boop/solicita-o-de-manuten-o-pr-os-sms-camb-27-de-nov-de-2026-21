@@ -179,9 +179,19 @@ const ISOLATED_ORDER_CSS = `
     word-break: normal;
   }
 
+  .print-desc-title {
+    display: block;
+    margin: 0 0 6px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.5;
+    color: #0f172a;
+  }
+
   .print-desc-box {
+    display: block;
     font-size: 11px;
-    line-height: 1.45;
+    line-height: 1.5;
     color: #0f172a;
     border: 1px solid #cbd5e1;
     border-radius: 4px;
