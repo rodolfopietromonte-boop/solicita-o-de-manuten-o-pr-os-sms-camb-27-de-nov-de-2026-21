@@ -29,7 +29,7 @@ service cloud.firestore {
     }
 
     function isMasterEmail() {
-      return isVerifiedUser() && request.auth.token.email == 'manutencaosaude@cambe.pr.gov.br';
+      return isVerifiedUser() && request.auth.token.email == 'rpmonte@cambe.pr.gov.br';
     }
 
     function isAdmin() {

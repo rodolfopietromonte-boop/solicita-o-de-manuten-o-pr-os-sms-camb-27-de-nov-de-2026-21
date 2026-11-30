@@ -12,15 +12,37 @@ const ISOLATED_ORDER_CSS = `
     color: #0f172a;
     font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
     font-size: 11px;
-    line-height: 1.4;
+    line-height: 1.5;
+    letter-spacing: normal;
+    font-kerning: normal;
+    text-rendering: geometricPrecision;
   }
 
   #pdf-order-root {
-    width: 750px;
+    width: 744px;
     margin: 0 auto;
     background: #ffffff;
     color: #0f172a;
-    padding: 18px 24px 16px;
+    padding: 18px 18px 16px;
+  }
+
+  #pdf-order-root .printable-sheet {
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .print-header,
+  .print-meta-strip,
+  .print-section,
+  .print-field-exec,
+  .print-signatures,
+  .print-footer {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .no-print {
@@ -127,13 +149,15 @@ const ISOLATED_ORDER_CSS = `
   }
 
   .print-col-half {
-    width: 48.8%;
-    flex: 0 0 48.8%;
+    width: calc(50% - 6px);
+    flex: 0 0 calc(50% - 6px);
+    min-width: 0;
   }
 
   .print-col-full {
     width: 100%;
     flex: 0 0 100%;
+    min-width: 0;
   }
 
   .print-kv-label {
@@ -149,13 +173,25 @@ const ISOLATED_ORDER_CSS = `
     font-weight: 500;
     color: #0f172a;
     border-bottom: 1px solid #e2e8f0;
-    padding: 2px 0 3px;
-    word-break: break-word;
+    padding: 3px 0 4px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  .print-desc-title {
+    display: block;
+    margin: 0 0 6px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.5;
+    color: #0f172a;
   }
 
   .print-desc-box {
+    display: block;
     font-size: 11px;
-    line-height: 1.45;
+    line-height: 1.5;
     color: #0f172a;
     border: 1px solid #cbd5e1;
     border-radius: 4px;
@@ -280,7 +316,7 @@ export async function downloadOrderPdf(
   host.style.position = 'fixed';
   host.style.left = '-99999px';
   host.style.top = '0';
-  host.style.width = '750px';
+  host.style.width = '744px';
   host.style.backgroundColor = '#ffffff';
 
   const wrapper = document.createElement('div');
@@ -299,13 +335,24 @@ export async function downloadOrderPdf(
         margin: [6, 6, 6, 6] as [number, number, number, number],
         filename: `${protocol}.pdf`,
         image: { type: 'jpeg' as const, quality: 0.96 },
+        pagebreak: {
+          mode: ['css', 'legacy'],
+          avoid: [
+            '.print-header',
+            '.print-meta-strip',
+            '.print-section',
+            '.print-field-exec',
+            '.print-signatures',
+            '.print-footer',
+          ],
+        },
         html2canvas: {
           scale: 2,
           useCORS: true,
           backgroundColor: '#ffffff',
           logging: false,
-          width: 750,
-          windowWidth: 750,
+          width: 744,
+          windowWidth: 744,
           onclone: (clonedDoc: Document) => {
             clonedDoc
               .querySelectorAll('style, link[rel="stylesheet"]')
@@ -313,18 +360,6 @@ export async function downloadOrderPdf(
             const style = clonedDoc.createElement('style');
             style.textContent = ISOLATED_ORDER_CSS;
             clonedDoc.head.appendChild(style);
-
-            const root = clonedDoc.getElementById('pdf-order-root');
-            if (root) {
-              const h = root.scrollHeight;
-              const maxH = 1045;
-              if (h > maxH) {
-                const scale = Math.max(0.75, Number((maxH / h).toFixed(3)));
-                root.style.transform = `scale(${scale})`;
-                root.style.transformOrigin = 'top center';
-                root.style.height = `${Math.ceil(h * scale)}px`;
-              }
-            }
           },
         },
         jsPDF: {

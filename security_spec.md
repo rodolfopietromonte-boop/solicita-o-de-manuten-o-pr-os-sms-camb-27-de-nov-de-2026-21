@@ -6,7 +6,7 @@
 2. **Verified Identity Required**: All Firestore reads and writes require `request.auth != null` and `request.auth.token.email_verified == true`.
 3. **Path ID Hardening**: All document IDs (`adminId`, `memberId`, `auditId`) must match `^[a-zA-Z0-9_-]+$` and have length between 1 and 128.
 4. **Master & Admin Isolation (Anti-Privilege Escalation)**:
-   - Only the verified master admin (`manutencaosaude@cambe.pr.gov.br` with `email_verified == true`) can bootstrap `/admins/{uid}` or promote/remove other admins or staff members.
+   - Only the verified master admin (`rpmonte@cambe.pr.gov.br` with `email_verified == true`) can bootstrap `/admins/{uid}` or promote/remove other admins or staff members.
    - Regular users cannot self-assign `role: "master"` or `role: "admin"` in `/admins/{uid}` or `/staff_members/{memberId}`.
 5. **PII Isolation**: `staff_members` and `admins` contain email addresses and names; `get` and `list` are strictly restricted to `isAdmin()` or the exact document owner (`request.auth.uid == adminId` / `resource.data.email == request.auth.token.email`). Blanket `allow read: if isSignedIn();` is forbidden.
 6. **Immutable Audit Trail**: `status_audits` records must bind `updatedByUid == request.auth.uid`, enforce `createdAt == request.time`, validate `protocol` (`^OS-[0-9]{4}-[0-9]{4,6}$`), `status` enum, and string lengths; `update` and `delete` are permanently denied.
@@ -15,7 +15,7 @@
 ## 2. The "Dirty Dozen" Attack Payloads
 
 1. **Unauthenticated Write to `status_audits`**: Anonymous/unauthenticated client attempts `create` on `/status_audits/evt1`. Must return `PERMISSION_DENIED`.
-2. **Unverified Email Spoofing on `admins`**: Authenticated user with `email: "manutencaosaude@cambe.pr.gov.br"` and `email_verified: false` attempts `create` on `/admins/spoofUid`. Must return `PERMISSION_DENIED`.
+2. **Unverified Email Spoofing on `admins`**: Authenticated user with `email: "rpmonte@cambe.pr.gov.br"` and `email_verified: false` attempts `create` on `/admins/spoofUid`. Must return `PERMISSION_DENIED`.
 3. **Privilege Escalation Self-Admin**: Non-master verified user (`tech@cambe.pr.gov.br`) attempts `create` on `/admins/techUid` with `role: "master"`. Must return `PERMISSION_DENIED`.
 4. **Shadow / Ghost Field Injection on `staff_members`**: Verified master sends `create` on `/staff_members/m1` with extra ghost field `isSuperRoot: true`. Must return `PERMISSION_DENIED` (`hasOnly` rejection).
 5. **Path ID Poisoning**: Master sends `create` on `/staff_members/invalid$id..1500chars` with invalid characters or length > 128. Must return `PERMISSION_DENIED` (`isValidId` rejection).

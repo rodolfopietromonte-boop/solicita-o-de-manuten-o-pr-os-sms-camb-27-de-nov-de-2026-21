@@ -1,15 +1,8 @@
 [
   {
-    "email": "manutencaosaude@cambe.pr.gov.br",
-    "name": "Usuário Master · Almoxarifado e Manutenção",
-    "role": "master",
-    "active": true,
-    "addedAt": "2026-11-30T13:00:06.502Z"
-  },
-  {
     "email": "rpmonte@cambe.pr.gov.br",
     "name": "rpmonte",
-    "role": "technician",
+    "role": "master",
     "active": true,
     "addedAt": "2026-11-30T14:19:10.500Z"
   }
