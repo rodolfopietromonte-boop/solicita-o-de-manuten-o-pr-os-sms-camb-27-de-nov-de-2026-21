@@ -80,8 +80,8 @@ function mapAuthError(err: unknown): string {
   if (haystack.includes('invalid email') || haystack.includes('invalid_email')) {
     return 'Informe um endereço de e-mail válido.';
   }
-  if (haystack.includes('provider is not enabled') || haystack.includes('unsupported provider')) {
-    return 'O login com Google ainda não está habilitado no Supabase (Authentication → Providers).';
+  if (haystack.includes('database error querying schema')) {
+    return 'O Supabase Auth não conseguiu acessar o esquema de autenticação. Verifique as migrações e a disponibilidade do serviço Auth do projeto.';
   }
   if (haystack.includes('signups not allowed')) {
     return 'O cadastro de novos usuários está desativado no Supabase.';
@@ -104,7 +104,6 @@ export function StatusUpdateView({
     isCheckingStaff,
     staffError,
     signInWithEmail,
-    signInWithGoogle,
     sendResetPassword,
     sendVerification,
     logout,
@@ -224,19 +223,6 @@ export function StatusUpdateView({
     try {
       await signInWithEmail(loginEmail, loginPassword);
       setLoginPassword('');
-    } catch (err) {
-      setAuthError(mapAuthError(err));
-    } finally {
-      setAuthBusy(false);
-    }
-  };
-
-  const handleGoogleLogin = async () => {
-    setAuthError(null);
-    setAuthMessage(null);
-    setAuthBusy(true);
-    try {
-      await signInWithGoogle();
     } catch (err) {
       setAuthError(mapAuthError(err));
     } finally {
@@ -500,23 +486,6 @@ export function StatusUpdateView({
           </button>
         </form>
 
-        <div className="relative py-1">
-          <div className="absolute inset-0 flex items-center">
-            <div className="w-full border-t border-slate-200" />
-          </div>
-          <div className="relative flex justify-center text-[11px]">
-            <span className="bg-white px-2 text-slate-500">ou</span>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={handleGoogleLogin}
-          disabled={authBusy}
-          className="w-full min-h-[40px] px-4 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 disabled:opacity-60 transition-colors cursor-pointer"
-        >
-          Entrar com Conta Google Autorizada
-        </button>
       </div>
     );
   }
@@ -939,7 +908,7 @@ export function StatusUpdateView({
               <span>Usuários Autorizados a Atualizar Status (Master)</span>
             </h2>
             <p className="text-xs text-slate-600 mt-0.5">
-              Adicione outros e-mails da equipe de manutenção para que também possam acessar esta aba (via Google ou E-mail/Senha cadastrado no Supabase).
+              Adicione outros e-mails da equipe de manutenção para que também possam acessar esta aba com E-mail e Senha cadastrados no Supabase.
             </p>
           </div>
 

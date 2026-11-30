@@ -59,25 +59,6 @@ export async function signInWithPassword(
 }
 
 /**
- * Sign in with Google via OAuth.
- * Initiates a redirect to Google; the session is established on return.
- */
-export async function signInWithGoogle(): Promise<void> {
-  assertConfigured();
-  const { error } = await supabase.auth.signInWithOAuth({
-    provider: 'google',
-    options: {
-      redirectTo: new URL('/', window.location.origin).href,
-    },
-  });
-
-  if (error) {
-    const msg = error.message || 'Falha ao iniciar login com Google.';
-    throw new Error(msg);
-  }
-}
-
-/**
  * Reset password for a given email.
  * Sends a reset link to the supplied email address.
  */

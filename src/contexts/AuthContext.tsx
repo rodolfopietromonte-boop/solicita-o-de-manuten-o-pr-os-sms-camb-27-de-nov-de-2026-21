@@ -10,7 +10,6 @@ import type { User } from '@supabase/supabase-js';
 import {
   supabase,
   signInWithPassword as supabaseSignInWithPassword,
-  signInWithGoogle as supabaseSignInWithGoogle,
   resetPasswordForEmail as supabaseResetPassword,
   resendSignUpEmail as supabaseResendSignUp,
   signOut as supabaseSignOut,
@@ -32,7 +31,6 @@ interface AuthContextValue {
   isCheckingStaff: boolean;
   staffError: string | null;
   signInWithEmail: (email: string, password: string) => Promise<void>;
-  signInWithGoogle: () => Promise<void>;
   sendResetPassword: (email: string) => Promise<void>;
   sendVerification: () => Promise<void>;
   logout: () => Promise<void>;
@@ -133,10 +131,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await supabaseSignInWithPassword(email.trim(), password);
   };
 
-  const signInWithGoogle = async () => {
-    await supabaseSignInWithGoogle();
-  };
-
   const sendResetPassword = async (email: string) => {
     await supabaseResetPassword(email.trim());
   };
@@ -171,7 +165,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         isCheckingStaff,
         staffError,
         signInWithEmail,
-        signInWithGoogle,
         sendResetPassword,
         sendVerification,
         logout,
