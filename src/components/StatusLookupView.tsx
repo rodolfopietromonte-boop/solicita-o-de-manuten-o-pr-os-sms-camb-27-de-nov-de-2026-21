@@ -85,23 +85,35 @@ export function StatusLookupView({
         const res = await fetch(
           `/api/orders/${encodeURIComponent(protocol)}`
         );
-        if (res.status === 404) {
+        const responseText = await res.text();
+        let json: { error?: string; order?: MaintenanceOrder } | null = null;
+        try {
+          json = JSON.parse(responseText) as {
+            error?: string;
+            order?: MaintenanceOrder;
+          };
+        } catch {
+          json = null;
+        }
+
+        if (res.status === 404 && json) {
           setLookedUpOrder(null);
           setNotFoundProtocol(protocol);
           return;
         }
-        if (res.ok) {
-          const json = await res.json();
-          if (json.order) {
-            setLookedUpOrder(json.order as MaintenanceOrder);
-            return;
-          }
+        if (res.ok && json?.order) {
+          setLookedUpOrder(json.order);
+          return;
         }
+
         const fallback =
           orders.find((o) => o.protocol === protocol) || null;
         setLookedUpOrder(fallback);
         if (!fallback) {
-          setNotFoundProtocol(protocol);
+          setFormError(
+            json?.error ||
+              `Não foi possível consultar o protocolo (HTTP ${res.status}). Tente novamente.`
+          );
         }
       } catch {
         const fallback =
