@@ -285,12 +285,23 @@ export function StatusUpdateView({
         }
       );
 
-      const json = await res.json();
+      const responseText = await res.text();
+      let json: { error?: string; order?: MaintenanceOrder };
+      try {
+        json = JSON.parse(responseText) as { error?: string; order?: MaintenanceOrder };
+      } catch {
+        throw new Error(
+          `O servidor retornou uma resposta inválida ao atualizar o status (HTTP ${res.status}). Tente novamente e, se persistir, verifique a configuração da API.`
+        );
+      }
       if (!res.ok) {
         throw new Error(json.error || 'Falha ao atualizar status.');
       }
+      if (!json.order) {
+        throw new Error('A resposta do servidor não incluiu a ordem atualizada.');
+      }
 
-      onOrderUpdated(json.order as MaintenanceOrder);
+      onOrderUpdated(json.order);
 
       if (user.email_confirmed_at) {
         void recordStatusAudit({
