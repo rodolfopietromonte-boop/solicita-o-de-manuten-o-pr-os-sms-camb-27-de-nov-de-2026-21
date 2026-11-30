@@ -86,8 +86,9 @@ export function StatusLookupView({
           `/api/orders/${encodeURIComponent(protocol)}`
         );
         if (res.status === 404) {
-          setLookedUpOrder(null);
-          setNotFoundProtocol(protocol);
+          const fallback = orders.find((o) => o.protocol === protocol) || null;
+          setLookedUpOrder(fallback);
+          if (!fallback) setNotFoundProtocol(protocol);
           return;
         }
         if (res.ok) {
