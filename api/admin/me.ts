@@ -1,6 +1,4 @@
 import { createClient } from '@supabase/supabase-js';
-import fs from 'node:fs';
-import path from 'node:path';
 
 type ApiRequest = {
   method?: string;
@@ -8,15 +6,9 @@ type ApiRequest = {
 };
 
 type ApiResponse = {
+  setHeader: (name: string, value: string) => void;
   status: (code: number) => ApiResponse;
   json: (body: unknown) => void;
-};
-
-type StaffEntry = {
-  email: string;
-  name: string;
-  role: 'master' | 'technician';
-  active: boolean;
 };
 
 const masterEmail = (
@@ -24,14 +16,16 @@ const masterEmail = (
 ).trim().toLowerCase();
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
+  res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'GET') {
     res.status(405).json({ error: 'Método não permitido.' });
     return;
   }
 
   const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
-  const supabaseKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
-  if (!supabaseUrl || !supabaseKey) {
+  const authKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl || !authKey || !serviceKey) {
     res.status(503).json({
       error: 'Autenticação Supabase não configurada nas variáveis de ambiente da Vercel.',
     });
@@ -48,10 +42,13 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
   }
 
   try {
-    const supabase = createClient(supabaseUrl, supabaseKey, {
+    const authClient = createClient(supabaseUrl, authKey, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
-    const { data, error } = await supabase.auth.getUser(match[1]);
+    const db = createClient(supabaseUrl, serviceKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const { data, error } = await authClient.auth.getUser(match[1]);
     if (error || !data.user) {
       res.status(401).json({ error: 'Sessão expirada ou inválida. Faça login novamente.' });
       return;
@@ -63,20 +60,15 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       return;
     }
 
-    const staffPath = path.join(process.cwd(), 'data', 'authorized_staff.json');
-    let staff: StaffEntry[] = [];
-    try {
-      const parsed: unknown = JSON.parse(fs.readFileSync(staffPath, 'utf8'));
-      if (Array.isArray(parsed)) staff = parsed as StaffEntry[];
-    } catch {
-      staff = [];
-    }
-
     const isMaster = email === masterEmail;
-    const entry = staff.find((member) =>
-      member.email.toLowerCase() === email && member.active
-    );
-    if (!isMaster && (!entry || !data.user.email_confirmed_at)) {
+    const { data: member, error: memberError } = await db
+      .from('maintenance_staff')
+      .select('name,role,active')
+      .eq('email', email)
+      .maybeSingle();
+    if (memberError) throw memberError;
+
+    if (!isMaster && (!member?.active || !data.user.email_confirmed_at)) {
       res.status(403).json({
         error: 'Este e-mail não está autorizado na equipe de manutenção ou ainda não foi verificado.',
       });
@@ -87,7 +79,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       authorized: true,
       uid: data.user.id,
       email,
-      name: entry?.name || String(data.user.user_metadata?.full_name || email.split('@')[0]),
+      name: member?.name || String(data.user.user_metadata?.full_name || email.split('@')[0]),
       role: isMaster ? 'master' : 'technician',
       isMaster,
     });
