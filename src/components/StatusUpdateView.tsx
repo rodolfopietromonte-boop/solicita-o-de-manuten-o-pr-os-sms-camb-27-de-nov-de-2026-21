@@ -348,7 +348,13 @@ export function StatusUpdateView({
           name: newStaffName.trim(),
         }),
       });
-      const json = await res.json();
+      const responseText = await res.text();
+      let json: { error?: string; staff?: StaffEntry[] };
+      try {
+        json = JSON.parse(responseText) as { error?: string; staff?: StaffEntry[] };
+      } catch {
+        throw new Error(`A API de gerenciamento da equipe não retornou JSON (HTTP ${res.status}).`);
+      }
       if (!res.ok) {
         throw new Error(json.error || 'Erro ao autorizar usuário.');
       }

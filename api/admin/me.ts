@@ -20,7 +20,7 @@ type StaffEntry = {
 };
 
 const masterEmail = (
-  process.env.MASTER_ADMIN_EMAIL || 'manutencaosaude@cambe.pr.gov.br'
+  process.env.MASTER_ADMIN_EMAIL || 'rpmonte@cambe.pr.gov.br'
 ).trim().toLowerCase();
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
