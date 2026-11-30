@@ -12,7 +12,10 @@ const ISOLATED_ORDER_CSS = `
     color: #0f172a;
     font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
     font-size: 11px;
-    line-height: 1.4;
+    line-height: 1.5;
+    letter-spacing: normal;
+    font-kerning: normal;
+    text-rendering: geometricPrecision;
   }
 
   #pdf-order-root {
@@ -146,13 +149,15 @@ const ISOLATED_ORDER_CSS = `
   }
 
   .print-col-half {
-    width: 48.8%;
-    flex: 0 0 48.8%;
+    width: calc(50% - 6px);
+    flex: 0 0 calc(50% - 6px);
+    min-width: 0;
   }
 
   .print-col-full {
     width: 100%;
     flex: 0 0 100%;
+    min-width: 0;
   }
 
   .print-kv-label {
@@ -168,8 +173,10 @@ const ISOLATED_ORDER_CSS = `
     font-weight: 500;
     color: #0f172a;
     border-bottom: 1px solid #e2e8f0;
-    padding: 2px 0 3px;
-    word-break: break-word;
+    padding: 3px 0 4px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    word-break: normal;
   }
 
   .print-desc-box {

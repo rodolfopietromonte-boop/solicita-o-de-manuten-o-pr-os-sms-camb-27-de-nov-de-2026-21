@@ -29,5 +29,36 @@
         "note": "Solicitação aberta via Central de Manutenção (Manutenção Predial)."
       }
     ]
+  },
+  {
+    "protocol": "OS-2026-0002",
+    "createdAt": "30/11/2026 13:52",
+    "updatedAt": "30/11/2026 13:52",
+    "slaTarget": "Atendimento imediato (até 2h)",
+    "status": "Recebida",
+    "discipline": "predial",
+    "unit": "24 HORAS",
+    "sectorLocation": "Sala de Espera",
+    "requesterName": "RODOLFO DE PIETRO MONTE",
+    "requesterContact": "rodolfo_pietro@hotmail.com",
+    "localSupervisor": "",
+    "buildingSpecialty": "Área Externa, Jardinagem e Roçagem",
+    "interventionType": "Adequação / Pequena Reforma",
+    "operationalImpact": "Atendimento parcialmente restringido",
+    "referencePoint": "",
+    "priority": "Emergência",
+    "title": "Não gela",
+    "description": "porta",
+    "accessNotes": "",
+    "assignedTechnician": "Aguardando designação",
+    "timeline": [
+      {
+        "id": "evt-3218bc9c-ff91-4296-a905-f4ab2592e50f",
+        "at": "30/11/2026 13:52",
+        "status": "Recebida",
+        "actor": "RODOLFO DE PIETRO MONTE",
+        "note": "Solicitação aberta via Central de Manutenção (Manutenção Predial)."
+      }
+    ]
   }
 ]
