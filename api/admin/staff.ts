@@ -25,10 +25,32 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === 'POST') {
       const memberEmail = clean(req.body?.email, 160).toLowerCase();
       const name = clean(req.body?.name, 120) || memberEmail.split('@')[0];
+      const password = typeof req.body?.password === 'string' ? req.body.password : '';
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(memberEmail)) return res.status(400).json({ error: 'Informe um e-mail válido.' });
       if (memberEmail === masterEmail) return res.status(400).json({ error: 'O usuário master já possui autorização.' });
-      const { error } = await db.from('maintenance_staff').upsert({ email: memberEmail, name, role: 'technician', active: true }, { onConflict: 'email' });
-      if (error) throw error;
+      if (password.length < 8) return res.status(400).json({ error: 'A senha deve ter pelo menos 8 caracteres.' });
+
+      const { data: created, error: createError } = await db.auth.admin.createUser({
+        email: memberEmail,
+        password,
+        email_confirm: true,
+        user_metadata: { full_name: name },
+      });
+      if (createError) {
+        if (createError.message.toLowerCase().includes('already')) {
+          return res.status(409).json({ error: 'Já existe uma conta Supabase com este e-mail.' });
+        }
+        throw createError;
+      }
+
+      const { error: staffError } = await db.from('maintenance_staff').upsert(
+        { email: memberEmail, name, role: 'technician', active: true },
+        { onConflict: 'email' }
+      );
+      if (staffError) {
+        await db.auth.admin.deleteUser(created.user.id);
+        throw staffError;
+      }
     }
 
     const { data, error } = await db.from('maintenance_staff').select('email,name,role,active,added_at').order('added_at');
@@ -42,6 +64,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
   } catch (error) {
     console.error('[admin-staff] request failed', error);
-    return res.status(500).json({ error: 'Falha ao gerenciar a equipe autorizada.' });
+    return res.status(500).json({ error: 'Falha ao criar a conta autorizada.' });
   }
 }

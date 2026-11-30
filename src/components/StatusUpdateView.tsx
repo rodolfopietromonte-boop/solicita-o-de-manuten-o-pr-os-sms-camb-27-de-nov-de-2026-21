@@ -139,6 +139,7 @@ export function StatusUpdateView({
   const [staffList, setStaffList] = useState<StaffEntry[]>([]);
   const [newStaffEmail, setNewStaffEmail] = useState('');
   const [newStaffName, setNewStaffName] = useState('');
+  const [newStaffPassword, setNewStaffPassword] = useState('');
   const [staffActionMsg, setStaffActionMsg] = useState<string | null>(null);
   const [staffBusy, setStaffBusy] = useState(false);
 
@@ -346,6 +347,7 @@ export function StatusUpdateView({
         body: JSON.stringify({
           email: newStaffEmail.trim(),
           name: newStaffName.trim(),
+          password: newStaffPassword,
         }),
       });
       const responseText = await res.text();
@@ -361,7 +363,8 @@ export function StatusUpdateView({
       setStaffList(json.staff || []);
       setNewStaffEmail('');
       setNewStaffName('');
-      setStaffActionMsg('Membro autorizado adicionado à equipe.');
+      setNewStaffPassword('');
+      setStaffActionMsg('Conta criada e usuário autorizado.');
     } catch (err) {
       setStaffActionMsg(
         err instanceof Error ? err.message : 'Falha ao adicionar usuário.'
@@ -925,13 +928,13 @@ export function StatusUpdateView({
               <span>Usuários Autorizados a Atualizar Status (Master)</span>
             </h2>
             <p className="text-xs text-slate-600 mt-0.5">
-              Adicione outros e-mails da equipe de manutenção para que também possam acessar esta aba com E-mail e Senha cadastrados no Supabase.
+              Cadastre o e-mail, nome e uma senha inicial. O usuário autorizado poderá entrar com esses dados.
             </p>
           </div>
 
           <form
             onSubmit={handleAddStaff}
-            className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end"
+            className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 items-end"
           >
             <div>
               <label
@@ -968,12 +971,32 @@ export function StatusUpdateView({
               />
             </div>
 
+            <div>
+              <label
+                htmlFor="staff-password"
+                className="block text-[11px] font-semibold text-slate-600 mb-1"
+              >
+                Senha inicial
+              </label>
+              <input
+                id="staff-password"
+                type="password"
+                required
+                minLength={8}
+                autoComplete="new-password"
+                placeholder="Mínimo de 8 caracteres"
+                value={newStaffPassword}
+                onChange={(e) => setNewStaffPassword(e.target.value)}
+                className="w-full text-xs text-slate-900 bg-white border border-slate-300 rounded-md px-3 py-2 min-h-[38px]"
+              />
+            </div>
+
             <button
               type="submit"
               disabled={staffBusy}
               className="min-h-[38px] px-4 py-2 text-xs font-semibold text-white bg-slate-900 rounded-md hover:bg-slate-800 disabled:opacity-60 cursor-pointer"
             >
-              Autorizar E-mail
+              Criar usuário
             </button>
           </form>
 
