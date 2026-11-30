@@ -6,20 +6,16 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import type { User } from '@supabase/supabase-js';
 import {
-  onAuthStateChanged,
-  sendEmailVerification,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signOut,
-  type User,
-} from 'firebase/auth';
-import {
-  auth,
-  ensureMasterAdminDoc,
-  googleProvider,
-} from '../lib/firebase';
+  supabase,
+  signInWithPassword as supabaseSignInWithPassword,
+  signInWithGoogle as supabaseSignInWithGoogle,
+  resetPasswordForEmail as supabaseResetPassword,
+  resendSignUpEmail as supabaseResendSignUp,
+  signOut as supabaseSignOut,
+  getSession,
+} from '../lib/supabase';
 
 export interface StaffProfile {
   authorized: boolean;
@@ -53,8 +49,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isCheckingStaff, setIsCheckingStaff] = useState(false);
   const [staffError, setStaffError] = useState<string | null>(null);
 
-  const verifyStaffAccess = useCallback(async (firebaseUser: User | null) => {
-    if (!firebaseUser) {
+  const verifyStaffAccess = useCallback(async (supabaseUser: User | null) => {
+    if (!supabaseUser) {
       setStaffProfile(null);
       setStaffError(null);
       setIsCheckingStaff(false);
@@ -64,7 +60,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsCheckingStaff(true);
     setStaffError(null);
     try {
-      const token = await firebaseUser.getIdToken();
+      const session = await getSession();
+      const token = session?.access_token;
+      if (!token) {
+        setStaffProfile({
+          authorized: false,
+          email: supabaseUser.email || '',
+          name: supabaseUser.user_metadata?.full_name || supabaseUser.email || '',
+          role: 'technician',
+          isMaster: false,
+        });
+        setStaffError('Sessão expirada. Faça login novamente.');
+        return;
+      }
+
       const res = await fetch('/api/admin/me', {
         headers: { Authorization: `Bearer ${token}` },
       });
@@ -72,8 +81,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!res.ok) {
         setStaffProfile({
           authorized: false,
-          email: firebaseUser.email || '',
-          name: firebaseUser.displayName || '',
+          email: supabaseUser.email || '',
+          name: supabaseUser.user_metadata?.full_name || supabaseUser.email || '',
           role: 'technician',
           isMaster: false,
         });
@@ -82,11 +91,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       setStaffProfile(json as StaffProfile);
-      if (firebaseUser.emailVerified) {
-        void ensureMasterAdminDoc(firebaseUser).catch(() => {
-          // Non-blocking sync when rules/console verification completes
-        });
-      }
     } catch {
       setStaffError('Erro ao validar credenciais no servidor.');
       setStaffProfile(null);
@@ -96,45 +100,64 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (firebaseUser) => {
-      setUser(firebaseUser);
+    // Initial session check
+    getSession().then((session) => {
+      setUser(session?.user ?? null);
       setAuthReady(true);
-      void verifyStaffAccess(firebaseUser);
+      if (session?.user) {
+        void verifyStaffAccess(session.user);
+      }
     });
-    return () => unsub();
+
+    // Listen for auth state changes
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+      setAuthReady(true);
+      if (session?.user) {
+        void verifyStaffAccess(session.user);
+      } else {
+        setStaffProfile(null);
+        setStaffError(null);
+        setIsCheckingStaff(false);
+      }
+    });
+
+    return () => subscription.unsubscribe();
   }, [verifyStaffAccess]);
 
   const signInWithEmail = async (email: string, password: string) => {
-    await signInWithEmailAndPassword(auth, email.trim(), password);
-  };
-
-  const signInWithGoogle = async () => {
-    await signInWithPopup(auth, googleProvider);
-  };
-
-  const sendResetPassword = async (email: string) => {
-    await sendPasswordResetEmail(auth, email.trim());
-  };
-
-  const sendVerification = async () => {
-    if (auth.currentUser) {
-      await sendEmailVerification(auth.currentUser);
-    }
-  };
-
-  const logout = async () => {
-    await signOut(auth);
-    setStaffProfile(null);
-    setStaffError(null);
-  };
+      await supabaseSignInWithPassword(email.trim(), password);
+    };
+  
+    const signInWithGoogle = async () => {
+      await supabaseSignInWithGoogle();
+    };
+  
+    const sendResetPassword = async (email: string) => {
+      await supabaseResetPassword(email.trim());
+    };
+  
+    const sendVerification = async () => {
+      if (user?.email) {
+        await supabaseResendSignUp(user.email);
+      }
+    };
+  
+    const logout = async () => {
+      await supabaseSignOut();
+      setStaffProfile(null);
+      setStaffError(null);
+    };
 
   const getIdToken = async () => {
-    if (!auth.currentUser) return null;
-    return auth.currentUser.getIdToken();
+    const session = await getSession();
+    return session?.access_token ?? null;
   };
 
   const refreshStaffProfile = async () => {
-    await verifyStaffAccess(auth.currentUser);
+    await verifyStaffAccess(user);
   };
 
   return (

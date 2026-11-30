@@ -2,35 +2,37 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { getApp, getApps, initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createServer as createViteServer } from 'vite';
 
 const PORT = 3000;
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'maintenance_orders.json');
 const STAFF_FILE = path.join(DATA_DIR, 'authorized_staff.json');
-const FIREBASE_CONFIG_FILE = path.resolve(process.cwd(), 'firebase-applet-config.json');
 const MASTER_EMAIL = (
   process.env.MASTER_ADMIN_EMAIL || 'manutencaosaude@cambe.pr.gov.br'
 )
   .trim()
   .toLowerCase();
 
-function getAdminAuth() {
-  let projectId = process.env.GOOGLE_CLOUD_PROJECT || '';
-  if (fs.existsSync(FIREBASE_CONFIG_FILE)) {
-    try {
-      const parsed = JSON.parse(fs.readFileSync(FIREBASE_CONFIG_FILE, 'utf8'));
-      if (parsed?.projectId) projectId = String(parsed.projectId);
-    } catch {
-      // ignore parse errors
-    }
-  }
-  const adminApp = getApps().length
-    ? getApp()
-    : initializeApp(projectId ? { projectId } : undefined);
-  return getAuth(adminApp);
+const SUPABASE_URL = (
+  process.env.SUPABASE_URL ||
+  process.env.VITE_SUPABASE_URL ||
+  ''
+).trim();
+const SUPABASE_SERVICE_ROLE_KEY = (
+  process.env.SUPABASE_SERVICE_ROLE_KEY || ''
+).trim();
+
+let supabaseAdmin: SupabaseClient | null = null;
+
+function getSupabaseAdmin(): SupabaseClient | null {
+  if (supabaseAdmin) return supabaseAdmin;
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return null;
+  supabaseAdmin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  return supabaseAdmin;
 }
 
 interface StaffEntry {
@@ -179,20 +181,37 @@ async function requireAuthorizedStaff(
   }
 
   try {
-    const decoded = await getAdminAuth().verifyIdToken(match[1]);
-    const email = String(decoded.email || '').trim().toLowerCase();
+    const admin = getSupabaseAdmin();
+    if (!admin) {
+      res.status(503).json({
+        error:
+          'Autenticação Supabase não configurada no servidor (defina SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY).',
+      });
+      return;
+    }
+
+    const { data, error } = await admin.auth.getUser(match[1]);
+    if (error || !data.user) {
+      res.status(401).json({
+        error: 'Sessão expirada ou inválida. Faça login novamente.',
+      });
+      return;
+    }
+
+    const email = String(data.user.email || '').trim().toLowerCase();
     if (!email) {
       res.status(403).json({ error: 'Conta sem e-mail identificado.' });
       return;
     }
 
+    const emailVerified = Boolean(data.user.email_confirmed_at);
     const isMaster = email === MASTER_EMAIL;
     const staffList = readStaff();
     const entry = staffList.find(
       (s) => s.email.toLowerCase() === email && s.active
     );
 
-    if (!isMaster && (!entry || decoded.email_verified !== true)) {
+    if (!isMaster && (!entry || !emailVerified)) {
       res.status(403).json({
         error:
           'Este e-mail não está autorizado na equipe de manutenção ou ainda não foi verificado.',
@@ -201,11 +220,15 @@ async function requireAuthorizedStaff(
     }
 
     req.staffUser = {
-      uid: decoded.uid,
+      uid: data.user.id,
       email,
       name:
         entry?.name ||
-        String(decoded.name || email.split('@')[0] || 'Equipe Técnica'),
+        String(
+          data.user.user_metadata?.full_name ||
+            email.split('@')[0] ||
+            'Equipe Técnica'
+        ),
       role: isMaster ? 'master' : 'technician',
       isMaster,
     };

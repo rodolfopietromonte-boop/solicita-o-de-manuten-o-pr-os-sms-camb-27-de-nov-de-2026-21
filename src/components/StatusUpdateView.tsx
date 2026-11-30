@@ -16,7 +16,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { ORDER_STATUS_STEPS } from '../data/catalog';
-import { MASTER_ADMIN_EMAIL, recordStatusAudit } from '../lib/firebase';
+import { MASTER_ADMIN_EMAIL } from '../lib/supabase';
+import { recordStatusAudit } from '../lib/firebase';
 import type {
   Discipline,
   MaintenanceOrder,
@@ -55,30 +56,37 @@ const QUICK_TECH_NOTES = [
   'Serviço executado e testado em conjunto com a unidade.',
 ];
 
-function mapFirebaseAuthError(err: unknown): string {
+function mapAuthError(err: unknown): string {
+  const message =
+    err instanceof Error ? err.message : String(err ?? '');
   const code =
     typeof err === 'object' && err !== null && 'code' in err
       ? String((err as { code?: string }).code)
       : '';
+  const haystack = `${code} ${message}`.toLowerCase();
 
-  switch (code) {
-    case 'auth/operation-not-allowed':
-      return 'O login por E-mail e Senha ainda precisa ser ativado no Firebase Console (Authentication → Sign-in method → E-mail/senha).';
-    case 'auth/invalid-credential':
-    case 'auth/wrong-password':
-    case 'auth/user-not-found':
-      return 'E-mail ou senha inválidos, ou o usuário ainda não foi cadastrado no Firebase Authentication.';
-    case 'auth/too-many-requests':
-      return 'Muitas tentativas seguidas. Aguarde alguns minutos antes de tentar novamente.';
-    case 'auth/popup-closed-by-user':
-      return 'Janela de login com Google fechada antes da conclusão.';
-    case 'auth/invalid-email':
-      return 'Informe um endereço de e-mail válido.';
-    default:
-      return err instanceof Error
-        ? err.message
-        : 'Não foi possível autenticar no momento.';
+  if (haystack.includes('invalid login credentials') || haystack.includes('invalid_credentials')) {
+    return 'E-mail ou senha inválidos. Verifique os dados e tente novamente.';
   }
+  if (haystack.includes('email not confirmed') || haystack.includes('email_not_confirmed')) {
+    return 'Seu e-mail ainda não foi confirmado. Verifique a caixa de entrada para ativar a conta.';
+  }
+  if (haystack.includes('rate limit') || haystack.includes('too many')) {
+    return 'Muitas tentativas seguidas. Aguarde alguns minutos antes de tentar novamente.';
+  }
+  if (haystack.includes('user already registered') || haystack.includes('user_already_exists')) {
+    return 'Este e-mail já está cadastrado.';
+  }
+  if (haystack.includes('invalid email') || haystack.includes('invalid_email')) {
+    return 'Informe um endereço de e-mail válido.';
+  }
+  if (haystack.includes('provider is not enabled') || haystack.includes('unsupported provider')) {
+    return 'O login com Google ainda não está habilitado no Supabase (Authentication → Providers).';
+  }
+  if (haystack.includes('signups not allowed')) {
+    return 'O cadastro de novos usuários está desativado no Supabase.';
+  }
+  return message || 'Não foi possível autenticar no momento.';
 }
 
 export function StatusUpdateView({
@@ -217,44 +225,44 @@ export function StatusUpdateView({
       await signInWithEmail(loginEmail, loginPassword);
       setLoginPassword('');
     } catch (err) {
-      setAuthError(mapFirebaseAuthError(err));
-    } finally {
-      setAuthBusy(false);
-    }
-  };
-
-  const handleGoogleLogin = async () => {
-    setAuthError(null);
-    setAuthMessage(null);
-    setAuthBusy(true);
-    try {
-      await signInWithGoogle();
-    } catch (err) {
-      setAuthError(mapFirebaseAuthError(err));
-    } finally {
-      setAuthBusy(false);
-    }
-  };
-
-  const handleResetPassword = async () => {
-    setAuthError(null);
-    setAuthMessage(null);
-    if (!loginEmail.trim()) {
-      setAuthError('Informe o e-mail para enviar a redefinição de senha.');
-      return;
-    }
-    setAuthBusy(true);
-    try {
-      await sendResetPassword(loginEmail);
-      setAuthMessage(
-        `Link de redefinição de senha enviado para ${loginEmail.trim()}.`
-      );
-    } catch (err) {
-      setAuthError(mapFirebaseAuthError(err));
-    } finally {
-      setAuthBusy(false);
-    }
-  };
+          setAuthError(mapAuthError(err));
+        } finally {
+          setAuthBusy(false);
+        }
+      };
+    
+      const handleGoogleLogin = async () => {
+        setAuthError(null);
+        setAuthMessage(null);
+        setAuthBusy(true);
+        try {
+          await signInWithGoogle();
+        } catch (err) {
+          setAuthError(mapAuthError(err));
+        } finally {
+          setAuthBusy(false);
+        }
+      };
+    
+      const handleResetPassword = async () => {
+        setAuthError(null);
+        setAuthMessage(null);
+        if (!loginEmail.trim()) {
+          setAuthError('Informe o e-mail para enviar a redefinição de senha.');
+          return;
+        }
+        setAuthBusy(true);
+        try {
+          await sendResetPassword(loginEmail);
+          setAuthMessage(
+            `Link de redefinição de senha enviado para ${loginEmail.trim()}.`
+          );
+        } catch (err) {
+          setAuthError(mapAuthError(err));
+        } finally {
+          setAuthBusy(false);
+        }
+      };
 
   const handleUpdateProgress = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -298,9 +306,10 @@ export function StatusUpdateView({
 
       onOrderUpdated(json.order as MaintenanceOrder);
 
-      if (user.emailVerified) {
+      if (user.email_confirmed_at) {
         void recordStatusAudit({
-          user,
+          uid: user.id,
+          email: user.email || '',
           protocol: selectedOrder.protocol,
           status: nextStatus,
           assignedTechnician: resolvedTechnician,
@@ -598,24 +607,24 @@ export function StatusUpdateView({
           </div>
         </div>
 
-        {!user.emailVerified ? (
-          <div className="flex flex-col gap-2 bg-amber-50 border border-amber-200 rounded-md px-3.5 py-2.5 text-xs text-amber-900">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <span>
-                Seu e-mail ainda não está marcado como verificado no Firebase. Para sincronizar registros de auditoria no Firestore, confirme o link de verificação.
-              </span>
-              <button
-                type="button"
-                disabled={verificationSent}
-                onClick={async () => {
-                  setVerificationErr(null);
-                  try {
-                    await sendVerification();
-                    setVerificationSent(true);
-                  } catch (err) {
-                    setVerificationErr(mapFirebaseAuthError(err));
-                  }
-                }}
+        {!user.email_confirmed_at ? (
+                  <div className="flex flex-col gap-2 bg-amber-50 border border-amber-200 rounded-md px-3.5 py-2.5 text-xs text-amber-900">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <span>
+                        Seu e-mail ainda não está confirmado no Supabase. Para sincronizar registros de auditoria, confirme o link de verificação.
+                      </span>
+                      <button
+                        type="button"
+                        disabled={verificationSent}
+                        onClick={async () => {
+                          setVerificationErr(null);
+                          try {
+                            await sendVerification();
+                            setVerificationSent(true);
+                          } catch (err) {
+                            setVerificationErr(mapAuthError(err));
+                          }
+                        }}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold bg-white border border-amber-300 rounded hover:bg-amber-100 disabled:opacity-60 whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <Mail className="w-3.5 h-3.5" />
@@ -930,7 +939,7 @@ export function StatusUpdateView({
               <span>Usuários Autorizados a Atualizar Status (Master)</span>
             </h2>
             <p className="text-xs text-slate-600 mt-0.5">
-              Adicione outros e-mails da equipe de manutenção para que também possam acessar esta aba (via Google ou E-mail/Senha cadastrado no Firebase).
+              Adicione outros e-mails da equipe de manutenção para que também possam acessar esta aba (via Google ou E-mail/Senha cadastrado no Supabase).
             </p>
           </div>
 
