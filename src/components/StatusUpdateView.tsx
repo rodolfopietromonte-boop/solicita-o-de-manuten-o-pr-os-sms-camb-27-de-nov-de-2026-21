@@ -56,6 +56,14 @@ const QUICK_TECH_NOTES = [
   'Serviço executado e testado em conjunto com a unidade.',
 ];
 
+function parseOrderDate(value: string): Date | null {
+  const match = value.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2}))?/);
+  const date = match
+    ? new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1]), Number(match[4] || 0), Number(match[5] || 0))
+    : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
 function mapAuthError(err: unknown): string {
   const message =
     err instanceof Error ? err.message : String(err ?? '');
@@ -540,6 +548,12 @@ export function StatusUpdateView({
     );
   }
 
+  const overdueOrders = orders.filter((order) => {
+    if (order.status === 'Concluída' || String(order.status) === 'Cancelada') return false;
+    const opened = parseOrderDate(order.createdAt);
+    return Boolean(opened && Date.now() - opened.getTime() >= 7 * 24 * 60 * 60 * 1000);
+  });
+
   // Status counts for authorized team queue
   const countByStatus = ORDER_STATUS_STEPS.reduce(
     (acc, step) => {
@@ -552,6 +566,30 @@ export function StatusUpdateView({
   // 4. Authorized Staff Management Workspace
   return (
     <div className="space-y-5">
+      {overdueOrders.length > 0 ? (
+        <section role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm font-bold text-amber-900">Atenção: {overdueOrders.length} solicitação(ões) aberta(s) há 7 dias ou mais</h2>
+              <p className="mt-1 text-xs text-amber-800">Estas ordens permanecem pendentes e precisam de acompanhamento.</p>
+              <ul className="mt-3 divide-y divide-amber-200">
+                {overdueOrders.map((order) => {
+                  const opened = parseOrderDate(order.createdAt)!;
+                  const days = Math.floor((Date.now() - opened.getTime()) / (24 * 60 * 60 * 1000));
+                  return (
+                    <li key={order.protocol} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
+                      <span className="min-w-0 text-amber-950"><strong>{order.protocol}</strong> · {order.unit} · {order.title || order.description}</span>
+                      <button type="button" onClick={() => setSelectedProtocol(order.protocol)} className="shrink-0 font-semibold text-[#0F4C81] underline underline-offset-2">{days} dias · {order.status} · Abrir</button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </div>
+        </section>
+      ) : null}
+
       {/* Authenticated Session Strip */}
       <div className="bg-white border border-slate-200 rounded-lg p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

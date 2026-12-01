@@ -7,6 +7,12 @@
       "includeFiles": "data/authorized_staff.json"
     }
   },
+  "crons": [
+    {
+      "path": "/api/cron/overdue",
+      "schedule": "0 12 * * *"
+    }
+  ],
   "rewrites": [
     {
       "source": "/((?!api/).*)",
