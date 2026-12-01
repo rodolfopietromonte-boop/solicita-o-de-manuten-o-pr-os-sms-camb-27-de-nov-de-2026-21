@@ -2,7 +2,7 @@ import { Lock, ShieldCheck } from 'lucide-react';
 import cabecalhoCambe from '../assets/cabecalho-cambe.png';
 import { useAuth } from '../contexts/AuthContext';
 
-export type WorkspaceTab = 'request' | 'status' | 'update' | 'print';
+export type WorkspaceTab = 'request' | 'status' | 'update' | 'dashboard' | 'print';
 
 interface TopBarProps {
   activeTab: WorkspaceTab;
@@ -95,6 +95,20 @@ export function TopBar({
               )}
               <span>Atualizar Status</span>
             </button>
+
+            {staffProfile?.authorized ? (
+              <button
+                type="button"
+                onClick={() => onSelectTab('dashboard')}
+                className={`py-3.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeTab === 'dashboard'
+                    ? 'border-[#0F4C81] text-[#0F4C81] font-semibold'
+                    : 'border-transparent text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                Dashboard / Métricas
+              </button>
+            ) : null}
 
             {hasPrintableOrder ? (
               <button

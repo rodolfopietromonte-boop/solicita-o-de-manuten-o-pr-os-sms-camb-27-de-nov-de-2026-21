@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { PrintableOrderView } from './components/PrintableOrderView';
+import { DashboardView } from './components/DashboardView';
 import { RequestFormView } from './components/RequestFormView';
 import { StatusLookupView } from './components/StatusLookupView';
 import { StatusUpdateView } from './components/StatusUpdateView';
 import { TopBar, type WorkspaceTab } from './components/TopBar';
+import { useAuth } from './contexts/AuthContext';
 import type { MaintenanceOrder } from './types/maintenance';
 
 export default function App() {
+  const { staffProfile } = useAuth();
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('request');
   const [orders, setOrders] = useState<MaintenanceOrder[]>([]);
   const [isLoadingOrders, setIsLoadingOrders] = useState(false);
@@ -110,6 +113,17 @@ export default function App() {
             onRefresh={() => void fetchOrders()}
             onOpenPrint={handleOpenPrintForOrder}
             onOrderUpdated={handleOrderUpdated}
+          />
+        ) : null}
+
+        {activeTab === 'dashboard' && staffProfile?.authorized ? (
+          <DashboardView
+            orders={orders}
+            isLoading={isLoadingOrders}
+            onOpenOrder={(protocol) => {
+              setFocusedStatusProtocol(protocol);
+              setActiveTab('status');
+            }}
           />
         ) : null}
 
