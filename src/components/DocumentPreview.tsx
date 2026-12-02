@@ -61,9 +61,14 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({ data, activePa
               {data.dataExtenso || 'Cambé, ___ de _________ de 2026'}
             </div>
 
-            <div className="text-center font-bold text-[11.5pt] tracking-normal text-gray-950 mb-6 uppercase">
+            <div className="text-center font-bold text-[11.5pt] tracking-normal text-gray-950 mb-2 uppercase">
               COMUNICAÇÃO INTERNA Nº {data.numeroCI || '___/____'}
             </div>
+            {data.idEciga?.trim() ? (
+              <div className="text-center text-[10pt] text-gray-900 mb-6">
+                ID ECIGA: {data.idEciga}
+              </div>
+            ) : <div className="mb-4" />}
 
             <div className="text-[10.5pt] leading-[1.45] text-gray-950 mb-5">
               <div>

@@ -73,6 +73,7 @@ export interface AttachmentImage {
 export interface CIDocumentData {
   id: string;
   numeroCI: string;
+  idEciga?: string;
   dataExtenso: string;
   de: string;
   para: string;

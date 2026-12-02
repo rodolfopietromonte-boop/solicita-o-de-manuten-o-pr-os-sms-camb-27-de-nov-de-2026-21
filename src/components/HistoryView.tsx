@@ -6,6 +6,7 @@ interface HistoryViewProps {
   history: SavedCIHistoryItem[];
   onLoadItem: (item: SavedCIHistoryItem, asNewIncrement?: boolean) => void;
   onDownloadItem: (item: SavedCIHistoryItem) => void;
+  onUpdateEciga: (id: string, value: string) => void;
   onDeleteItem: (id: string) => void;
   onStartNew: () => void;
 }
@@ -14,6 +15,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   history,
   onLoadItem,
   onDownloadItem,
+  onUpdateEciga,
   onDeleteItem,
   onStartNew,
 }) => {
@@ -23,6 +25,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
     const q = search.toLowerCase();
     return (
       item.data.numeroCI.toLowerCase().includes(q) ||
+      (item.data.idEciga || '').toLowerCase().includes(q) ||
       item.data.proprioPublico.toLowerCase().includes(q) ||
       item.data.localExato.toLowerCase().includes(q) ||
       item.data.descricaoDetalhada.toLowerCase().includes(q)
@@ -74,6 +77,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                   <th className="py-2.5 px-4">C.I. Nº</th>
+                  <th className="py-2.5 px-4">ID ECIGA</th>
                   <th className="py-2.5 px-4">Próprio Público</th>
                   <th className="py-2.5 px-4">Local / Resumo</th>
                   <th className="py-2.5 px-4">Data</th>
@@ -85,6 +89,16 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                   <tr key={item.id} className="hover:bg-slate-50/70">
                     <td className="py-3 px-4 font-mono-tabular font-semibold text-slate-900 whitespace-nowrap">
                       {item.data.numeroCI}
+                    </td>
+                    <td className="py-3 px-4">
+                      <input
+                        type="text"
+                        aria-label={`ID ECIGA da C.I. ${item.data.numeroCI}`}
+                        placeholder="Informar ID ECIGA"
+                        value={item.data.idEciga || ''}
+                        onChange={(event) => onUpdateEciga(item.id, event.target.value)}
+                        className="w-36 rounded-md border border-slate-300 px-2 py-1.5 text-xs focus:border-[#146C2E] focus:outline-none"
+                      />
                     </td>
                     <td className="py-3 px-4 text-slate-800 font-medium">{item.data.proprioPublico || '-'}</td>
                     <td className="py-3 px-4 text-slate-600 max-w-xs truncate">

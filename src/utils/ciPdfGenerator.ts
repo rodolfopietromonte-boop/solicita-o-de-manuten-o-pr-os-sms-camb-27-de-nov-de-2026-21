@@ -155,8 +155,13 @@ export async function generateCIPDF(data: CIDocumentData): Promise<void> {
   doc.text(`COMUNICAÇÃO INTERNA Nº ${(data.numeroCI || '').toUpperCase()}`, 105, 59, {
     align: 'center',
   });
+  if (data.idEciga?.trim()) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(10);
+    doc.text(`ID ECIGA: ${data.idEciga}`, 105, 66, { align: 'center', maxWidth: 170 });
+  }
 
-  let y = 73;
+  let y = data.idEciga?.trim() ? 79 : 73;
   y = drawLabelValueLine(doc, 'DE:', data.de, 20, y, 170, 5.2);
   y = drawLabelValueLine(doc, 'PARA:', data.para, 20, y, 170, 5.2);
   y = drawLabelValueLine(doc, 'A/C', data.ac, 20, y, 170, 5.2);

@@ -75,6 +75,7 @@ export function CIWorkspace() {
     if (increment) {
       next.id = `${Date.now()}`;
       next.numeroCI = incrementCINumber(ciData.numeroCI || item.data.numeroCI);
+      next.idEciga = '';
       next.dataExtenso = formatCambéDate(new Date());
     }
     setCiData(next);
@@ -137,7 +138,7 @@ export function CIWorkspace() {
         </>
       ) : null}
       {activeTab === 'units' ? <div className="no-print"><UnitsManager units={units} onAddUnit={saveUnit} onDeleteUnit={(id) => setUnits((previous) => previous.filter((unit) => unit.id !== id))} onUseUnit={(unit) => { setCiData((previous) => ({ ...previous, proprioPublico: unit.name, enderecoCompleto: unit.address, responsavel: unit.defaultResponsible || previous.responsavel })); setActiveTab('editor'); }}/></div> : null}
-      {activeTab === 'history' ? <div className="no-print"><HistoryView history={history} onLoadItem={loadHistory} onDownloadItem={(item) => void handleDownload(item.data)} onDeleteItem={(id) => setHistory((previous) => previous.filter((entry) => entry.id !== id))} onStartNew={() => setActiveTab('editor')}/></div> : null}
+      {activeTab === 'history' ? <div className="no-print"><HistoryView history={history} onLoadItem={loadHistory} onDownloadItem={(item) => void handleDownload(item.data)} onUpdateEciga={(id, value) => setHistory((previous) => previous.map((item) => item.id === id ? { ...item, data: { ...item.data, idEciga: value } } : item))} onDeleteItem={(id) => setHistory((previous) => previous.filter((entry) => entry.id !== id))} onStartNew={() => setActiveTab('editor')}/></div> : null}
     </div>
   );
 }
