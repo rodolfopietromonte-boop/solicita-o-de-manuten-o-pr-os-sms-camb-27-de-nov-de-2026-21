@@ -125,11 +125,6 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({ data, activePa
               </p>
 
               <p className="text-[11pt] leading-[1.5] mb-10">{data.fechamento}</p>
-
-              <div className="text-center text-[10.5pt] leading-[1.4] mt-6 mb-4">
-                <div className="font-bold">{data.assinanteNome}</div>
-                <div>{data.assinanteCargo}</div>
-              </div>
             </div>
           </div>
 
@@ -390,6 +385,12 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({ data, activePa
                     ))}
                   </div>
                 )}
+              </div>
+
+              <div className="text-center text-[10.5pt] leading-[1.4] mt-8 mb-4">
+                <div className="mx-auto mb-2 w-56 border-t border-gray-700" />
+                <div className="font-bold">{data.assinanteNome}</div>
+                <div>{data.assinanteCargo}</div>
               </div>
             </div>
           </div>

@@ -34,6 +34,18 @@ function drawFooter(doc: jsPDF) {
   });
 }
 
+function drawSignature(doc: jsPDF, y: number, name: string, role: string) {
+  doc.setDrawColor(60, 60, 60);
+  doc.setLineWidth(0.25);
+  doc.line(62, y, 148, y);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.text(name, 105, y + 5, { align: 'center' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  doc.text(role, 105, y + 10, { align: 'center' });
+}
+
 function drawHeader(doc: jsPDF, headerImgDataUrl: string | null) {
   if (headerImgDataUrl) {
     // 1791x294 aspect ratio -> width 170mm => height ~27.91mm
@@ -214,15 +226,6 @@ export async function generateCIPDF(data: CIDocumentData): Promise<void> {
     y += 5.5;
   });
 
-  y = Math.max(y + 12, 218);
-  if (y > 250) y = 248;
-
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10.5);
-  doc.text(data.assinanteNome || '', 105, y, { align: 'center' });
-  doc.setFont('helvetica', 'normal');
-  doc.text(data.assinanteCargo || '', 105, y + 5.2, { align: 'center' });
-
   drawFooter(doc);
 
   // ==================== PÁGINA 2 ====================
@@ -367,6 +370,9 @@ export async function generateCIPDF(data: CIDocumentData): Promise<void> {
     qy += anexLines.length * 4.5 + 3;
   }
 
+  if (data.anexosImagens.length === 0) {
+    drawSignature(doc, 252, data.assinanteNome, data.assinanteCargo);
+  }
   drawFooter(doc);
 
   // Página 3 opcional para fotos anexadas, mantendo Página 2 limpa e fiel ao modelo
@@ -401,6 +407,7 @@ export async function generateCIPDF(data: CIDocumentData): Promise<void> {
       doc.text(img.name.slice(0, 38), slot.x + 41, slot.y + 87, { align: 'center' });
     });
 
+    drawSignature(doc, 255, data.assinanteNome, data.assinanteCargo);
     drawFooter(doc);
   }
 
