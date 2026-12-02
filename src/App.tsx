@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { PrintableOrderView } from './components/PrintableOrderView';
 import { DashboardView } from './components/DashboardView';
+import { CIWorkspace } from './components/CIWorkspace';
 import { RequestFormView } from './components/RequestFormView';
 import { StatusLookupView } from './components/StatusLookupView';
 import { StatusUpdateView } from './components/StatusUpdateView';
@@ -126,6 +127,8 @@ export default function App() {
             }}
           />
         ) : null}
+
+        {activeTab === 'ci' && staffProfile?.authorized ? <CIWorkspace /> : null}
 
         {activeTab === 'print' && printableOrder ? (
           <PrintableOrderView
