@@ -5,18 +5,6 @@
   "functions": {
     "api/admin/me.ts": {
       "includeFiles": "data/authorized_staff.json"
-    },
-    "api/cis.ts": {
-      "maxDuration": 60
-    },
-    "api/cis/[id].ts": {
-      "maxDuration": 30
-    },
-    "api/cis/[id]/sync-drive.ts": {
-      "maxDuration": 60
-    },
-    "api/drive/webhook.ts": {
-      "maxDuration": 30
     }
   },
   "rewrites": [

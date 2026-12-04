@@ -140,25 +140,7 @@ function drawCell(
   });
 }
 
-function arrayBufferToBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  const chunkSize = 0x8000;
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
-  }
-  return btoa(binary);
-}
-
-export interface GeneratedCIPDF {
-  fileName: string;
-  base64: string;
-}
-
-export async function generateCIPDF(
-  data: CIDocumentData,
-  options?: { download?: boolean },
-): Promise<GeneratedCIPDF> {
+export async function generateCIPDF(data: CIDocumentData): Promise<void> {
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -388,8 +370,46 @@ export async function generateCIPDF(
     qy += anexLines.length * 4.5 + 3;
   }
 
-  drawSignature(doc, 252, data.assinanteNome, data.assinanteCargo);
+  if (data.anexosImagens.length === 0) {
+    drawSignature(doc, 252, data.assinanteNome, data.assinanteCargo);
+  }
   drawFooter(doc);
+
+  // Página 3 opcional para fotos anexadas, mantendo Página 2 limpa e fiel ao modelo
+  if (data.anexosImagens.length > 0) {
+    doc.addPage();
+    drawHeader(doc, headerImgDataUrl);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.text(`Anexos Fotográficos — C.I. Nº ${data.numeroCI}`, 20, 48);
+
+    const slots = [
+      { x: 20, y: 56 },
+      { x: 108, y: 56 },
+      { x: 20, y: 160 },
+      { x: 108, y: 160 },
+    ];
+
+    data.anexosImagens.slice(0, 4).forEach((img, idx) => {
+      const slot = slots[idx];
+      doc.setDrawColor(200, 200, 200);
+      doc.rect(slot.x, slot.y, 82, 92);
+      try {
+        const format = img.dataUrl.includes('image/png') ? 'PNG' : 'JPEG';
+        doc.addImage(img.dataUrl, format, slot.x + 2, slot.y + 2, 78, 78, undefined, 'FAST');
+      } catch {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(9);
+        doc.text('Imagem anexada', slot.x + 41, slot.y + 45, { align: 'center' });
+      }
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.text(img.name.slice(0, 38), slot.x + 41, slot.y + 87, { align: 'center' });
+    });
+
+    drawSignature(doc, 255, data.assinanteNome, data.assinanteCargo);
+    drawFooter(doc);
+  }
 
   const safeNum = (data.numeroCI || 'nova').replace(/[^\w-]+/g, '_');
   const safeUnit = (data.proprioPublico || 'unidade')
@@ -398,13 +418,5 @@ export async function generateCIPDF(
     .replace(/[^\w-]+/g, '_')
     .slice(0, 32);
 
-  const fileName = `CI_${safeNum}_${safeUnit}.pdf`;
-  const pdfArrayBuffer = doc.output('arraybuffer');
-  const base64 = arrayBufferToBase64(pdfArrayBuffer);
-
-  if (options?.download !== false) {
-    doc.save(fileName);
-  }
-
-  return { fileName, base64 };
+  doc.save(`CI_${safeNum}_${safeUnit}.pdf`);
 }

@@ -6,6 +6,8 @@ import {
   FileDown,
   ChevronDown,
   ChevronUp,
+  ImagePlus,
+  Trash2,
   BookmarkPlus,
   Check,
 } from 'lucide-react';
@@ -111,6 +113,43 @@ export const CIForm: React.FC<CIFormProps> = ({
       ? { ...data.tiposManutencao, [autoCategory]: true }
       : data.tiposManutencao;
     onChange(updateWithAutoText({ ...data, ficha: nextFicha, tiposManutencao: nextTipos }));
+  };
+
+  const handleAddImages = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    const selected = Array.from(files).slice(0, 4 - data.anexosImagens.length);
+    const loaded = await Promise.all(
+      selected.map(
+        (file) =>
+          new Promise<{ id: string; name: string; dataUrl: string } | null>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+              if (typeof reader.result === 'string') {
+                resolve({
+                  id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                  name: file.name,
+                  dataUrl: reader.result,
+                });
+              } else {
+                resolve(null);
+              }
+            };
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(file);
+          }),
+      ),
+    );
+
+    const valid = loaded.filter((item): item is { id: string; name: string; dataUrl: string } => item !== null);
+    if (valid.length > 0) {
+      onChange({
+        ...data,
+        anexosImagens: [...data.anexosImagens, ...valid],
+      });
+    }
+    e.target.value = '';
   };
 
   const handleSaveCurrentUnit = () => {
@@ -949,14 +988,44 @@ export const CIForm: React.FC<CIFormProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Anexos (texto)</label>
+            <label className="block text-xs font-medium text-slate-700 mb-1">Anexos (texto / fotos opcionais)</label>
             <input
               type="text"
               value={data.ficha.anexosTexto}
               onChange={(e) => updateFicha((f) => ({ ...f, anexosTexto: e.target.value }))}
-              placeholder="Descreva documentos ou materiais anexados"
-              className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-[#146C2E]"
+              placeholder="Ex: Fotos do local em anexo"
+              className="w-full px-3 py-1.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-[#146C2E] mb-2"
             />
+            <div className="flex flex-wrap items-center gap-2">
+              {data.anexosImagens.length < 4 && (
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-50 border border-slate-300 rounded-md hover:bg-slate-100 cursor-pointer transition-colors">
+                  <ImagePlus className="w-3.5 h-3.5" />
+                  Anexar foto ({data.anexosImagens.length}/4)
+                  <input type="file" accept="image/*" multiple onChange={handleAddImages} className="hidden" />
+                </label>
+              )}
+              {data.anexosImagens.map((img) => (
+                <div
+                  key={img.id}
+                  className="inline-flex items-center gap-2 px-2 py-1 text-xs bg-slate-100 border border-slate-200 rounded"
+                >
+                  <span className="max-w-[120px] truncate">{img.name}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChange({
+                        ...data,
+                        anexosImagens: data.anexosImagens.filter((a) => a.id !== img.id),
+                      })
+                    }
+                    className="text-slate-500 hover:text-red-600"
+                    title="Remover anexo"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </section>

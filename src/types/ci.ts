@@ -64,6 +64,12 @@ export interface FichaLevantamento {
   anexosTexto: string;
 }
 
+export interface AttachmentImage {
+  id: string;
+  name: string;
+  dataUrl: string;
+}
+
 export interface CIDocumentData {
   id: string;
   numeroCI: string;
@@ -83,6 +89,7 @@ export interface CIDocumentData {
   assinanteCargo: string;
   autoDescricao: boolean;
   ficha: FichaLevantamento;
+  anexosImagens: AttachmentImage[];
 }
 
 export interface ServicePreset {
@@ -95,17 +102,8 @@ export interface ServicePreset {
   fichaPatch?: Partial<FichaLevantamento>;
 }
 
-export type DriveSyncStatus = 'synced' | 'pending' | 'error';
-
 export interface SavedCIHistoryItem {
   id: string;
   savedAt: string;
-  createdBy?: string;
-  pdfFileName?: string;
-  driveFileId?: string;
-  driveWebViewLink?: string;
-  driveStatus?: DriveSyncStatus;
-  driveError?: string;
-  driveSyncedAt?: string;
   data: CIDocumentData;
 }
