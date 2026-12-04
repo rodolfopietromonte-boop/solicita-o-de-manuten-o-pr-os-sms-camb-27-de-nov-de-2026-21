@@ -411,6 +411,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(404).json({ error: 'Rota não encontrada.' });
   } catch (error) {
     console.error('[vercel-api] request failed', error);
+    const requestPath = new URL(req.url || '/', 'https://vercel.invalid').pathname;
+    if (/^\/api\/cis(?:\/|$)/.test(requestPath)) {
+      const message = error instanceof Error ? error.message : 'Erro interno ao salvar a C.I.';
+      return res.status(500).json({ error: `Falha ao salvar a C.I.: ${message}` });
+    }
     return res.status(500).json({ error: 'Falha ao processar a solicitação.' });
   }
 }
