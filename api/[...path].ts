@@ -63,12 +63,18 @@ function requestOrigin(req: VercelRequest) {
   return `${proto}://${host}`;
 }
 async function readDriveConfig(): Promise<DriveStoredConfig | null> {
-  const { data } = await db!.from('app_integrations').select('config').eq('key', 'google_drive').maybeSingle();
+  const { data, error } = await db!.from('app_integrations').select('config').eq('key', 'google_drive').maybeSingle();
+  if (error) throw error;
   return (data?.config as DriveStoredConfig) || null;
 }
 async function writeDriveConfig(config: DriveStoredConfig | null) {
-  if (!config) { await db!.from('app_integrations').delete().eq('key', 'google_drive'); return; }
-  await db!.from('app_integrations').upsert({ key: 'google_drive', config, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+  if (!config) {
+    const { error } = await db!.from('app_integrations').delete().eq('key', 'google_drive');
+    if (error) throw error;
+    return;
+  }
+  const { error } = await db!.from('app_integrations').upsert({ key: 'google_drive', config, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+  if (error) throw error;
 }
 function mapCIRow(row: Record<string, any>) {
   return {
@@ -415,9 +421,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   } catch (error) {
     console.error('[vercel-api] request failed', error);
     const requestPath = new URL(req.url || '/', 'https://vercel.invalid').pathname;
-    if (/^(?:\/api)?\/cis(?:\/|$)/.test(requestPath)) {
-      const message = error instanceof Error ? error.message : 'Erro interno ao salvar a C.I.';
-      return res.status(500).json({ error: `Falha ao salvar a C.I.: ${message}` });
+    if (/^(?:\/api)?\/(?:cis(?:\/|$)|drive\/)/.test(requestPath)) {
+      const message = error instanceof Error ? error.message : 'Erro interno na operação de C.I. ou Google Drive.';
+      return res.status(500).json({ error: message });
     }
     return res.status(500).json({ error: 'Falha ao processar a solicitação.' });
   }

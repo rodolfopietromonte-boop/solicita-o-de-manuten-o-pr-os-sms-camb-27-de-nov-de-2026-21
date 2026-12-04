@@ -371,9 +371,13 @@ export function CIWorkspace() {
 
   const handleSaveWebhook = async () => {
     setIsSavingDriveConfig(true);
+    setSyncNotice(null);
     try {
       const token = await getIdToken();
-      if (!token) return;
+      if (!token) {
+        setSyncNotice({ type: 'error', message: 'Sessão expirada. Faça login novamente para salvar a URL.' });
+        return;
+      }
       const res = await fetch('/api/drive/webhook', {
         method: 'POST',
         headers: {
@@ -382,9 +386,15 @@ export function CIWorkspace() {
         },
         body: JSON.stringify({ webhookUrl: webhookInput.trim() }),
       });
-      const json = (await res.json()) as { driveStatus?: DriveStatusSummary; error?: string };
+      const responseText = await res.text();
+      let json: { driveStatus?: DriveStatusSummary; error?: string } = {};
+      try {
+        json = JSON.parse(responseText) as typeof json;
+      } catch {
+        json.error = responseText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 350);
+      }
       if (!res.ok) {
-        setSyncNotice({ type: 'error', message: json.error || 'Erro ao salvar conector.' });
+        setSyncNotice({ type: 'error', message: json.error || `Falha ao salvar URL (HTTP ${res.status}).` });
         return;
       }
       if (json.driveStatus) setDriveStatus(json.driveStatus);
@@ -392,6 +402,11 @@ export function CIWorkspace() {
       setSyncNotice({
         type: 'success',
         message: 'Conector do Google Drive salvo! As próximas C.I.s serão enviadas automaticamente.',
+      });
+    } catch (error) {
+      setSyncNotice({
+        type: 'error',
+        message: error instanceof Error ? `Não foi possível salvar a URL: ${error.message}` : 'Não foi possível conectar ao servidor para salvar a URL.',
       });
     } finally {
       setIsSavingDriveConfig(false);
