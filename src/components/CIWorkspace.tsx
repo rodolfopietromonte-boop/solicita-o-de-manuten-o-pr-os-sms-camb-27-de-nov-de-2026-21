@@ -49,19 +49,22 @@ interface SyncNotice {
 const DEFAULT_DRIVE_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycby5-dJeKQAHopxXzmN4MYG_04HaBAx1cqEHFAjnrKiQcTAwGvpGshicO30rGKHZXzrM/exec';
 
 const APPS_SCRIPT_SNIPPET = `function doPost(e) {
-  var data = JSON.parse(e.postData.contents);
-  var folderName = data.folderName || 'CIs - Central de Manutenção (Cambé)';
-  var folders = DriveApp.getFoldersByName(folderName);
-  var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
-  var bytes = Utilities.base64Decode(data.pdfBase64);
-  var blob = Utilities.newBlob(bytes, 'application/pdf', data.fileName);
-  var file = folder.createFile(blob);
-  return ContentService.createTextOutput(JSON.stringify({
-    fileId: file.getId(),
-    fileName: file.getName(),
-    webViewLink: file.getUrl(),
-    folderId: folder.getId()
-  })).setMimeType(ContentService.MimeType.JSON);
+  try {
+    var data = JSON.parse(e.postData.contents);
+    if (!data.fileName || !data.pdfBase64) throw new Error('Informe fileName e pdfBase64.');
+    var folderName = data.folderName || 'CIs - Central de Manutenção (Cambé)';
+    var folders = DriveApp.getFoldersByName(folderName);
+    var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
+    var bytes = Utilities.base64Decode(data.pdfBase64);
+    var file = folder.createFile(Utilities.newBlob(bytes, 'application/pdf', data.fileName));
+    return json({ ok: true, fileId: file.getId(), fileName: file.getName(), webViewLink: file.getUrl(), folderId: folder.getId() });
+  } catch (error) {
+    return json({ error: error.message || String(error) });
+  }
+}
+function doGet() { return json({ ok: true, service: 'CI Google Drive connector' }); }
+function json(value) {
+  return ContentService.createTextOutput(JSON.stringify(value)).setMimeType(ContentService.MimeType.JSON);
 }`;
 
 function readStored<T>(key: string, fallback: T): T {
@@ -214,8 +217,14 @@ export function CIWorkspace() {
           return;
         }
 
-        const failure = await res.json().catch(() => ({})) as { error?: string };
-        serverSaveError = failure.error || `Falha ao salvar no servidor (HTTP ${res.status}).`;
+        const failureBody = await res.text();
+        let failureMessage = '';
+        try {
+          failureMessage = (JSON.parse(failureBody) as { error?: string }).error || '';
+        } catch {
+          failureMessage = failureBody.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 350);
+        }
+        serverSaveError = failureMessage || `Falha ao salvar no servidor (HTTP ${res.status}).`;
       }
 
       const fallbackEntry: SavedCIHistoryItem = {
