@@ -6,13 +6,11 @@ const masterEmail = (process.env.MASTER_ADMIN_EMAIL || 'rpmonte@cambe.pr.gov.br'
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const authKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
-const db = supabaseUrl && serviceKey ? createClient(supabaseUrl, serviceKey) : null;
-const authClient = supabaseUrl && authKey ? createClient(supabaseUrl, authKey) : null;
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'Método não permitido.' });
-  if (!db || !authClient) {
+  if (!supabaseUrl || !serviceKey || !authKey) {
     return res.status(503).json({ error: 'Configuração Supabase ausente no servidor.' });
   }
 
@@ -20,6 +18,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!token) return res.status(401).json({ error: 'Sessão obrigatória.' });
 
   try {
+    const db = createClient(supabaseUrl, serviceKey);
+    const authClient = createClient(supabaseUrl, authKey);
     const { data: authData, error: authError } = await authClient.auth.getUser(token);
     if (authError || !authData.user?.email) {
       return res.status(401).json({ error: 'Sessão inválida. Entre novamente.' });
