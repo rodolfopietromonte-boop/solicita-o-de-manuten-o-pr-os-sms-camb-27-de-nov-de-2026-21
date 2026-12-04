@@ -415,7 +415,6 @@ export function createDefaultCIData(nextNumber = '589/2026'): CIDocumentData {
       executadoAntesData: '',
       anexosTexto: '',
     },
-    anexosImagens: [],
   };
 }
 
@@ -457,7 +456,6 @@ export function createBlankCIData(nextNumber: string): CIDocumentData {
       executadoAntesData: '',
       anexosTexto: '',
     },
-    anexosImagens: [],
   };
 }
 

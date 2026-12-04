@@ -76,6 +76,12 @@ function readStored<T>(key: string, fallback: T): T {
   }
 }
 
+function withoutLegacyPhotos(data: CIDocumentData): CIDocumentData {
+  const cleanData = { ...data } as CIDocumentData & { anexosImagens?: unknown };
+  delete cleanData.anexosImagens;
+  return cleanData;
+}
+
 export function CIWorkspace() {
   const { getIdToken, staffProfile } = useAuth();
   const [activeTab, setActiveTab] = useState<CINavigationTab>('editor');
@@ -168,6 +174,7 @@ export function CIWorkspace() {
   };
 
   const handleDownload = async (data = ciData) => {
+    data = withoutLegacyPhotos(data);
     setIsGeneratingPDF(true);
     setSyncNotice(null);
     try {
@@ -254,7 +261,8 @@ export function CIWorkspace() {
     setSyncingIds((prev) => ({ ...prev, [item.id]: true }));
     setSyncNotice(null);
     try {
-      const { fileName, base64 } = await generateCIPDF(item.data, { download: false });
+      const cleanData = withoutLegacyPhotos(item.data);
+      const { fileName, base64 } = await generateCIPDF(cleanData, { download: false });
       const token = await getIdToken();
       if (!token) {
         setSyncNotice({ type: 'error', message: 'Sessão expirada. Faça login novamente.' });
@@ -264,7 +272,7 @@ export function CIWorkspace() {
       const isLocalOnly = !item.driveStatus && !item.createdBy;
       const endpoint = isLocalOnly ? '/api/cis' : `/api/cis/${encodeURIComponent(item.id)}/sync-drive`;
       const bodyPayload = isLocalOnly
-        ? { id: item.id, data: item.data, pdfBase64: base64, fileName }
+        ? { id: item.id, data: cleanData, pdfBase64: base64, fileName }
         : { pdfBase64: base64, fileName };
 
       const res = await fetch(endpoint, {

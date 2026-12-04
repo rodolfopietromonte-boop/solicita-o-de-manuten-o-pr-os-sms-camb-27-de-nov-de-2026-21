@@ -64,12 +64,6 @@ export interface FichaLevantamento {
   anexosTexto: string;
 }
 
-export interface AttachmentImage {
-  id: string;
-  name: string;
-  dataUrl: string;
-}
-
 export interface CIDocumentData {
   id: string;
   numeroCI: string;
@@ -89,7 +83,6 @@ export interface CIDocumentData {
   assinanteCargo: string;
   autoDescricao: boolean;
   ficha: FichaLevantamento;
-  anexosImagens: AttachmentImage[];
 }
 
 export interface ServicePreset {

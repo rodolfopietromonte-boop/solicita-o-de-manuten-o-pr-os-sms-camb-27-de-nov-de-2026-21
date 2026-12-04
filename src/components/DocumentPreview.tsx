@@ -370,21 +370,6 @@ export const DocumentPreview: React.FC<DocumentPreviewProps> = ({ data, activePa
                 {data.ficha.anexosTexto && (
                   <div className="text-[9.5pt] whitespace-pre-line mb-2">{data.ficha.anexosTexto}</div>
                 )}
-                {data.anexosImagens.length > 0 && (
-                  <div className="grid grid-cols-2 gap-3 mt-2">
-                    {data.anexosImagens.slice(0, 4).map((img) => (
-                      <div key={img.id} className="border border-gray-300 p-1 text-center">
-                        <img
-                          src={img.dataUrl}
-                          alt={img.name}
-                          className="max-h-[90px] w-full object-contain mx-auto"
-                          referrerPolicy="no-referrer"
-                        />
-                        <div className="text-[8pt] text-gray-600 truncate mt-0.5">{img.name}</div>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
 
               <div className="text-center text-[10.5pt] leading-[1.4] mt-8 mb-4">
