@@ -768,6 +768,11 @@ async function startServer() {
         data,
       };
 
+      writeCIs([
+        entry,
+        ...list.filter((item) => item.id !== entry.id && item.data?.numeroCI !== data.numeroCI),
+      ].slice(0, 200));
+
       const driveConfig = readDriveConfig();
       const driveStatusBefore = getDriveStatusSummary(driveConfig);
 

@@ -270,6 +270,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           payload: ciData,
         };
 
+        const { error: initialSaveError } = await db.from('ci_documents').upsert(row, { onConflict: 'id' });
+        if (initialSaveError) throw initialSaveError;
+
         const driveConfig = await readDriveConfig();
         const statusBefore = getDriveStatusSummary(driveConfig);
         if (pdfBase64 && statusBefore.configured) {

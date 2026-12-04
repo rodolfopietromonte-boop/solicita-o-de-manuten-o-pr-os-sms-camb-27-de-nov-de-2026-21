@@ -121,25 +121,36 @@ export const CIForm: React.FC<CIFormProps> = ({
 
     const selected = Array.from(files).slice(0, 4 - data.anexosImagens.length);
     const loaded = await Promise.all(
-      selected.map(
-        (file) =>
-          new Promise<{ id: string; name: string; dataUrl: string } | null>((resolve) => {
+      selected.map(async (file) => {
+        try {
+          const bitmap = await createImageBitmap(file);
+          const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+          canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+          const context = canvas.getContext('2d');
+          if (!context) {
+            bitmap.close();
+            return null;
+          }
+          context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+          bitmap.close();
+          return {
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            name: file.name,
+            dataUrl: canvas.toDataURL('image/jpeg', 0.72),
+          };
+        } catch {
+          return await new Promise<{ id: string; name: string; dataUrl: string } | null>((resolve) => {
             const reader = new FileReader();
-            reader.onload = () => {
-              if (typeof reader.result === 'string') {
-                resolve({
-                  id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-                  name: file.name,
-                  dataUrl: reader.result,
-                });
-              } else {
-                resolve(null);
-              }
-            };
+            reader.onload = () => resolve(typeof reader.result === 'string'
+              ? { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, name: file.name, dataUrl: reader.result }
+              : null);
             reader.onerror = () => resolve(null);
             reader.readAsDataURL(file);
-          }),
-      ),
+          });
+        }
+      }),
     );
 
     const valid = loaded.filter((item): item is { id: string; name: string; dataUrl: string } => item !== null);
