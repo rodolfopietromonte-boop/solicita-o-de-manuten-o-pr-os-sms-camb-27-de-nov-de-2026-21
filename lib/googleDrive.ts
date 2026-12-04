@@ -6,6 +6,9 @@ export const DEFAULT_DRIVE_FOLDER_NAME = (
   process.env.GOOGLE_DRIVE_FOLDER_NAME || 'CIs - Central de Manutenção (Cambé)'
 ).trim();
 
+export const DEFAULT_DRIVE_WEBHOOK_URL =
+  'https://script.google.com/macros/s/AKfycby5-dJeKQAHopxXzmN4MYG_04HaBAx1cqEHFAjnrKiQcTAwGvpGshicO30rGKHZXzrM/exec';
+
 export interface DriveStoredConfig {
   mode?: 'oauth' | 'webhook';
   refreshToken?: string;
@@ -52,7 +55,7 @@ export function getDriveStatusSummary(stored: DriveStoredConfig | null): DriveSt
   const envFolderId = (process.env.GOOGLE_DRIVE_FOLDER_ID || '').trim();
 
   const refreshToken = stored?.refreshToken || envRefreshToken;
-  const webhookUrl = stored?.webhookUrl || envWebhookUrl;
+  const webhookUrl = stored?.webhookUrl || envWebhookUrl || DEFAULT_DRIVE_WEBHOOK_URL;
   const folderId = stored?.folderId || envFolderId || null;
   const folderName = stored?.folderName || DEFAULT_DRIVE_FOLDER_NAME;
 
@@ -338,7 +341,9 @@ export async function uploadCIPdfToGoogleDrive(params: {
   }
 
   const webhookUrl =
-    storedConfig?.webhookUrl || (process.env.GOOGLE_DRIVE_WEBHOOK_URL || '').trim();
+    storedConfig?.webhookUrl ||
+    (process.env.GOOGLE_DRIVE_WEBHOOK_URL || '').trim() ||
+    DEFAULT_DRIVE_WEBHOOK_URL;
   if (webhookUrl) {
     const hookRes = await fetch(webhookUrl, {
       method: 'POST',

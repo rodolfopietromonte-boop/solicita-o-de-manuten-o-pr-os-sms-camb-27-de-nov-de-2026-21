@@ -46,6 +46,8 @@ interface SyncNotice {
   link?: string;
 }
 
+const DEFAULT_DRIVE_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycby5-dJeKQAHopxXzmN4MYG_04HaBAx1cqEHFAjnrKiQcTAwGvpGshicO30rGKHZXzrM/exec';
+
 const APPS_SCRIPT_SNIPPET = `function doPost(e) {
   var data = JSON.parse(e.postData.contents);
   var folderName = data.folderName || 'CIs - Central de Manutenção (Cambé)';
@@ -82,7 +84,7 @@ export function CIWorkspace() {
   const [driveStatus, setDriveStatus] = useState<DriveStatusSummary | null>(null);
   const [syncNotice, setSyncNotice] = useState<SyncNotice | null>(null);
   const [showDriveConfig, setShowDriveConfig] = useState(false);
-  const [webhookInput, setWebhookInput] = useState('');
+  const [webhookInput, setWebhookInput] = useState(DEFAULT_DRIVE_WEBHOOK_URL);
   const [isSavingDriveConfig, setIsSavingDriveConfig] = useState(false);
   const [copiedScript, setCopiedScript] = useState(false);
 
