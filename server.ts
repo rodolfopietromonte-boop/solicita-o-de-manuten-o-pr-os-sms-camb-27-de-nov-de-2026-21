@@ -5,11 +5,20 @@ import path from 'path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createServer as createViteServer } from 'vite';
+import {
+  buildGoogleOAuthUrl,
+  exchangeCodeForTokens,
+  getDriveStatusSummary,
+  uploadCIPdfToGoogleDrive,
+  type DriveStoredConfig,
+} from './lib/googleDrive';
 
 const PORT = 3000;
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'maintenance_orders.json');
 const STAFF_FILE = path.join(DATA_DIR, 'authorized_staff.json');
+const CI_FILE = path.join(DATA_DIR, 'ci_documents.json');
+const DRIVE_CONFIG_FILE = path.join(DATA_DIR, 'drive_config.json');
 const MASTER_EMAIL = (
   process.env.MASTER_ADMIN_EMAIL || 'rpmonte@cambe.pr.gov.br'
 )

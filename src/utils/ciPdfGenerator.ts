@@ -140,7 +140,25 @@ function drawCell(
   });
 }
 
-export async function generateCIPDF(data: CIDocumentData): Promise<void> {
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+export interface GeneratedCIPDF {
+  fileName: string;
+  base64: string;
+}
+
+export async function generateCIPDF(
+  data: CIDocumentData,
+  options?: { download?: boolean },
+): Promise<GeneratedCIPDF> {
   const doc = new jsPDF({
     orientation: 'portrait',
     unit: 'mm',
@@ -418,5 +436,13 @@ export async function generateCIPDF(data: CIDocumentData): Promise<void> {
     .replace(/[^\w-]+/g, '_')
     .slice(0, 32);
 
-  doc.save(`CI_${safeNum}_${safeUnit}.pdf`);
+  const fileName = `CI_${safeNum}_${safeUnit}.pdf`;
+  const pdfArrayBuffer = doc.output('arraybuffer');
+  const base64 = arrayBufferToBase64(pdfArrayBuffer);
+
+  if (options?.download !== false) {
+    doc.save(fileName);
+  }
+
+  return { fileName, base64 };
 }

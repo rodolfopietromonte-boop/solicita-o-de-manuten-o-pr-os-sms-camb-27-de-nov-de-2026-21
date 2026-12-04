@@ -102,8 +102,17 @@ export interface ServicePreset {
   fichaPatch?: Partial<FichaLevantamento>;
 }
 
+export type DriveSyncStatus = 'synced' | 'pending' | 'error';
+
 export interface SavedCIHistoryItem {
   id: string;
   savedAt: string;
+  createdBy?: string;
+  pdfFileName?: string;
+  driveFileId?: string;
+  driveWebViewLink?: string;
+  driveStatus?: DriveSyncStatus;
+  driveError?: string;
+  driveSyncedAt?: string;
   data: CIDocumentData;
 }
