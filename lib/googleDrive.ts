@@ -362,12 +362,16 @@ export async function uploadCIPdfToGoogleDrive(params: {
     try {
       hookJson = JSON.parse(rawText) as Record<string, any>;
     } catch {
-      throw new Error('Resposta inválida do conector Apps Script do Google Drive.');
+      const details = rawText.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400);
+      throw new Error(
+        `Apps Script respondeu HTTP ${hookRes.status} sem JSON${details ? `: ${details}` : '.'}`
+      );
     }
 
     if (!hookRes.ok || hookJson.error || !hookJson.fileId) {
+      const details = typeof hookJson.error === 'string' ? hookJson.error : rawText.slice(0, 400);
       throw new Error(
-        hookJson.error || 'Falha ao salvar o PDF via Apps Script no Google Drive.'
+        `Apps Script respondeu HTTP ${hookRes.status}${details ? `: ${details}` : ' sem fileId.'}`
       );
     }
 

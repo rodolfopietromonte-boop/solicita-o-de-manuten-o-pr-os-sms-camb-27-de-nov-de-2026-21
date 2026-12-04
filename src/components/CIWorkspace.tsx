@@ -172,6 +172,7 @@ export function CIWorkspace() {
       try { localStorage.setItem(STORAGE_LAST_NUM_KEY, data.numeroCI); } catch { /* storage may be unavailable */ }
 
       const token = await getIdToken();
+      let serverSaveError = '';
       if (token) {
         const res = await fetch('/api/cis', {
           method: 'POST',
@@ -212,6 +213,9 @@ export function CIWorkspace() {
           }
           return;
         }
+
+        const failure = await res.json().catch(() => ({})) as { error?: string };
+        serverSaveError = failure.error || `Falha ao salvar no servidor (HTTP ${res.status}).`;
       }
 
       const fallbackEntry: SavedCIHistoryItem = {
@@ -226,7 +230,9 @@ export function CIWorkspace() {
       );
       setSyncNotice({
         type: 'warning',
-        message: 'PDF baixado e mantido no histórico deste navegador, mas não foi possível salvar no servidor ou no Google Drive. Confira sua conexão e tente novamente.',
+        message: serverSaveError
+          ? `PDF baixado e mantido neste navegador, mas não foi salvo no servidor: ${serverSaveError}`
+          : 'PDF baixado e mantido no histórico deste navegador. Faça login e tente novamente para salvar no servidor e no Google Drive.',
       });
     } catch {
       setSyncNotice({ type: 'error', message: 'Não foi possível gerar ou salvar o PDF da C.I. Tente novamente.' });
