@@ -154,7 +154,7 @@ export function TopBar({
                 <Printer className="w-3.5 h-3.5" />
                 <span>Imprimir Ordem</span>
               </button>
-            ) : (
+            ) : activeTab !== 'request' ? (
               <button
                 type="button"
                 onClick={() => onSelectTab('request')}
@@ -163,7 +163,7 @@ export function TopBar({
                 <Wrench className="w-3.5 h-3.5" />
                 <span>Abrir Nova OS</span>
               </button>
-            )}
+            ) : null}
           </div>
         </div>
       </header>

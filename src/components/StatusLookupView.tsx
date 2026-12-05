@@ -221,15 +221,21 @@ export function StatusLookupView({
             <input
               id="lookup-digits"
               type="text"
-              inputMode="numeric"
-              maxLength={4}
-              placeholder="Ex.: 0001"
+              maxLength={14}
+              placeholder="Ex.: 0001 ou OS-2026-0001"
               value={lastFourDigits}
               onChange={(e) => {
-                setLastFourDigits(e.target.value.replace(/\D/g, '').slice(0, 4));
+                const raw = e.target.value.trim().toUpperCase();
+                const fullMatch = raw.match(/OS-(\d{4})-(\d{4})/);
+                if (fullMatch) {
+                  setYear(fullMatch[1]);
+                  setLastFourDigits(fullMatch[2]);
+                } else {
+                  setLastFourDigits(raw.replace(/\D/g, '').slice(0, 4));
+                }
                 setFormError(null);
               }}
-              className="w-full font-mono-tabular text-sm text-slate-900 bg-white border border-slate-300 rounded-md px-3 py-2 min-h-[42px] focus:outline-none focus:border-[#0F4C81] focus:ring-2 focus:ring-[#0F4C81]/15"
+              className="w-full font-mono-tabular text-sm text-slate-900 bg-white border border-slate-300 rounded-md px-3 py-2 min-h-[42px] focus:outline-none focus:border-[#146C2E] focus:ring-2 focus:ring-[#146C2E]/15"
             />
           </div>
 
@@ -237,7 +243,7 @@ export function StatusLookupView({
             <button
               type="submit"
               disabled={isSearching}
-              className="flex-1 inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-xs font-semibold text-white bg-[#0F4C81] rounded-md hover:bg-[#0c3c66] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+              className="flex-1 inline-flex items-center justify-center gap-2 min-h-[42px] px-4 py-2 text-xs font-semibold text-white bg-[#146C2E] rounded-md hover:bg-[#0f5423] disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
             >
               <Search className="w-3.5 h-3.5" />
               <span>{isSearching ? 'Consultando...' : 'Consultar'}</span>

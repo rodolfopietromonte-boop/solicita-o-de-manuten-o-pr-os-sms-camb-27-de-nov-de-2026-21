@@ -38,6 +38,20 @@ export default function App() {
     void fetchOrders();
   }, [fetchOrders]);
 
+  // Deep-link from QR Code (?os=OS-2026-XXXX)
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const osParam = params.get('os')?.trim().toUpperCase();
+      if (osParam) {
+        setFocusedStatusProtocol(osParam);
+        setActiveTab(staffProfile?.authorized ? 'update' : 'status');
+      }
+    } catch {
+      // Ignore invalid URL search params
+    }
+  }, [staffProfile?.authorized]);
+
   const handleOrderCreated = (newOrder: MaintenanceOrder) => {
     setOrders((prev) => [newOrder, ...prev]);
     setPrintableOrder(newOrder);
@@ -91,7 +105,12 @@ export default function App() {
 
       <main className="max-w-[1200px] mx-auto px-4 sm:px-6 py-6 print:p-0 print:max-w-none">
         {activeTab === 'request' ? (
-          <RequestFormView onOrderCreated={handleOrderCreated} />
+          <RequestFormView
+            orders={orders}
+            onOrderCreated={handleOrderCreated}
+            onGoToStatus={(protocol) => handleGoToStatus(protocol)}
+            onOpenPrint={handleOpenPrintForOrder}
+          />
         ) : null}
 
         {activeTab === 'status' ? (
@@ -121,10 +140,7 @@ export default function App() {
           <DashboardView
             orders={orders}
             isLoading={isLoadingOrders}
-            onOpenOrder={(protocol) => {
-              setFocusedStatusProtocol(protocol);
-              setActiveTab('status');
-            }}
+            onOpenOrder={(protocol) => handleGoToUpdate(protocol)}
           />
         ) : null}
 
