@@ -444,10 +444,41 @@ export function StatusLookupView({
             </div>
           </dl>
 
+          {/* Visual Status Stepper */}
+          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-2">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Progresso do Atendimento
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              {(['Recebida', 'Em Triagem', 'Em Execução', 'Aguardando Peça', 'Concluída'] as const).map((st, idx, arr) => {
+                const currentIdx = arr.indexOf(lookedUpOrder.status);
+                const isDone = currentIdx >= idx;
+                const isCurrent = lookedUpOrder.status === st;
+                return (
+                  <div
+                    key={st}
+                    className={`rounded-lg border px-2.5 py-2 text-xs transition-colors ${
+                      isCurrent
+                        ? 'border-[#146C2E] bg-emerald-50 text-[#146C2E] font-bold'
+                        : isDone
+                        ? 'border-emerald-200 bg-white text-slate-800 font-semibold'
+                        : 'border-slate-200 bg-white/60 text-slate-400'
+                    }`}
+                  >
+                    <div className="text-[10px] uppercase tracking-wider opacity-75">
+                      Etapa {idx + 1}
+                    </div>
+                    <div className="truncate">{st}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Event Timeline */}
           <div>
             <h3 className="text-xs font-bold text-slate-800 mb-2.5 flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-[#0F4C81]" />
+              <Clock className="w-3.5 h-3.5 text-[#146C2E]" />
               <span>Histórico de Movimentações</span>
             </h3>
             <ol className="space-y-3 border-l border-slate-200 ml-2 pl-4">

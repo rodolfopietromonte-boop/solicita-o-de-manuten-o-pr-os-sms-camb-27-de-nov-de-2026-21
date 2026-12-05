@@ -75,7 +75,7 @@ export default function App() {
   };
 
   return (
-    <div id="top" className="min-h-screen bg-[#f6f8fa] text-slate-900">
+    <div id="top" className="min-h-screen bg-[#f4f7f5] text-slate-900">
       <TopBar
         activeTab={activeTab}
         onSelectTab={(tab) => {
