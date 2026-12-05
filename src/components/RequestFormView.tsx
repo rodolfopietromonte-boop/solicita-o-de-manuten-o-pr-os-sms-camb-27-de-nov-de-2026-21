@@ -306,6 +306,10 @@ export function RequestFormView({ onOrderCreated }: RequestFormViewProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (step < 3) {
+      goNextStep();
+      return;
+    }
     if (!validate()) return;
 
     setIsSubmitting(true);
@@ -1122,6 +1126,7 @@ export function RequestFormView({ onOrderCreated }: RequestFormViewProps) {
 
             {step < 3 ? (
               <button
+                key="wizard-next"
                 type="button"
                 onClick={goNextStep}
                 className="inline-flex items-center gap-2 min-h-[42px] px-5 py-2 text-sm font-semibold text-white bg-[#146C2E] rounded-lg hover:bg-[#0f5423] transition-colors cursor-pointer"
@@ -1133,6 +1138,7 @@ export function RequestFormView({ onOrderCreated }: RequestFormViewProps) {
               </button>
             ) : (
               <button
+                key="wizard-submit"
                 type="submit"
                 disabled={isSubmitting}
                 className="inline-flex items-center gap-2 min-h-[42px] px-5 py-2 text-sm font-semibold text-white bg-[#146C2E] rounded-lg hover:bg-[#0f5423] disabled:opacity-60 transition-colors cursor-pointer"
