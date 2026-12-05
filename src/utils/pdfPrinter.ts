@@ -311,8 +311,9 @@ function rasterizeSvgs(root: ParentNode): void {
 
 export async function downloadOrderPdf(
   sheetElement: HTMLElement,
-  protocol: string
-): Promise<void> {
+  protocol: string,
+  options: { saveLocal?: boolean } = {}
+): Promise<{ fileName: string; pdfBase64: string }> {
   const host = document.createElement('div');
   host.style.position = 'fixed';
   host.style.left = '-99999px';
@@ -330,47 +331,62 @@ export async function downloadOrderPdf(
   host.appendChild(wrapper);
   document.body.appendChild(host);
 
+  const fileName = `${protocol}.pdf`;
+
   try {
-    await html2pdf()
-      .set({
-        margin: [6, 6, 6, 6] as [number, number, number, number],
-        filename: `${protocol}.pdf`,
-        image: { type: 'png' as const },
-        pagebreak: {
-          mode: ['css', 'legacy'],
-          avoid: [
-            '.print-header',
-            '.print-meta-strip',
-            '.print-section',
-            '.print-field-exec',
-            '.print-signatures',
-            '.print-footer',
-          ],
+    const pdfOptions = {
+      margin: [6, 6, 6, 6] as [number, number, number, number],
+      filename: fileName,
+      image: { type: 'png' as const },
+      pagebreak: {
+        mode: ['css', 'legacy'],
+        avoid: [
+          '.print-header',
+          '.print-meta-strip',
+          '.print-section',
+          '.print-field-exec',
+          '.print-signatures',
+          '.print-footer',
+        ],
+      },
+      html2canvas: {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: '#ffffff',
+        logging: false,
+        width: 744,
+        windowWidth: 744,
+        onclone: (clonedDoc: Document) => {
+          clonedDoc
+            .querySelectorAll('style, link[rel="stylesheet"]')
+            .forEach((n) => n.remove());
+          const style = clonedDoc.createElement('style');
+          style.textContent = ISOLATED_ORDER_CSS;
+          clonedDoc.head.appendChild(style);
         },
-        html2canvas: {
-          scale: 2,
-          useCORS: true,
-          backgroundColor: '#ffffff',
-          logging: false,
-          width: 744,
-          windowWidth: 744,
-          onclone: (clonedDoc: Document) => {
-            clonedDoc
-              .querySelectorAll('style, link[rel="stylesheet"]')
-              .forEach((n) => n.remove());
-            const style = clonedDoc.createElement('style');
-            style.textContent = ISOLATED_ORDER_CSS;
-            clonedDoc.head.appendChild(style);
-          },
-        },
-        jsPDF: {
-          unit: 'mm' as const,
-          format: 'a4' as const,
-          orientation: 'portrait' as const,
-        },
-      })
+      },
+      jsPDF: {
+        unit: 'mm' as const,
+        format: 'a4' as const,
+        orientation: 'portrait' as const,
+      },
+    };
+
+    const worker = html2pdf()
+      .set(pdfOptions as never)
       .from(wrapper)
-      .save();
+      .toPdf();
+
+    const pdf = await worker.get('pdf');
+    const dataUri = String(pdf.output('datauristring') || '');
+    const commaIdx = dataUri.indexOf(',');
+    const pdfBase64 = commaIdx >= 0 ? dataUri.slice(commaIdx + 1) : '';
+
+    if (options.saveLocal !== false) {
+      pdf.save(fileName);
+    }
+
+    return { fileName, pdfBase64 };
   } finally {
     host.remove();
   }

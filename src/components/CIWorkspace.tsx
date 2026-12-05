@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react';
-import { FileDown, Printer } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  CloudUpload,
+  ExternalLink,
+  FileDown,
+  Loader2,
+  Printer,
+} from 'lucide-react';
 import type { CIDocumentData, PublicUnit, SavedCIHistoryItem } from '../types/ci';
 import {
   DEFAULT_CAMBE_UNITS,
@@ -13,12 +21,22 @@ import { DocumentPreview } from './DocumentPreview';
 import { UnitsManager } from './UnitsManager';
 import { HistoryView } from './HistoryView';
 import { generateCIPDF } from '../utils/ciPdfGenerator';
+import { uploadPdfToDrive } from '../utils/driveUpload';
+
+const DRIVE_FOLDER_URL =
+  'https://drive.google.com/drive/folders/1aeZVPz-WH9_GmZSqfA8-pPJs7_rsV8kY';
 
 const STORAGE_UNITS_KEY = 'cambe_saude_units_v3';
 const STORAGE_HISTORY_KEY = 'cambe_saude_ci_history_v1';
 const STORAGE_LAST_NUM_KEY = 'cambe_saude_last_ci_number_v1';
 
 type CINavigationTab = 'editor' | 'units' | 'history';
+
+type DriveSyncState =
+  | { status: 'idle' }
+  | { status: 'uploading'; fileName: string }
+  | { status: 'success'; fileName: string; webViewLink: string }
+  | { status: 'error'; fileName: string; message: string };
 
 function readStored<T>(key: string, fallback: T): T {
   try {
@@ -34,6 +52,7 @@ export function CIWorkspace() {
   const [previewPage, setPreviewPage] = useState<'all' | 1 | 2>('all');
   const [mobilePane, setMobilePane] = useState<'form' | 'preview'>('form');
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
+  const [driveSync, setDriveSync] = useState<DriveSyncState>({ status: 'idle' });
   const [units, setUnits] = useState<PublicUnit[]>(() => readStored(STORAGE_UNITS_KEY, DEFAULT_CAMBE_UNITS));
   const [history, setHistory] = useState<SavedCIHistoryItem[]>(() => readStored(STORAGE_HISTORY_KEY, []));
   const [ciData, setCiData] = useState<CIDocumentData>(() => {
@@ -58,13 +77,38 @@ export function CIWorkspace() {
     });
   };
 
-  const handleDownload = async (data = ciData) => {
+  const handleDownload = async (data = ciData, saveLocal = true) => {
     setIsGeneratingPDF(true);
     try {
-      await generateCIPDF(data);
+      const { fileName, pdfBase64 } = await generateCIPDF(data, { saveLocal });
       const entry: SavedCIHistoryItem = { id: `${Date.now()}`, savedAt: new Date().toISOString(), data };
       setHistory((previous) => [entry, ...previous.filter((item) => item.data.numeroCI !== data.numeroCI)].slice(0, 100));
       try { localStorage.setItem(STORAGE_LAST_NUM_KEY, data.numeroCI); } catch { /* storage may be unavailable */ }
+
+      setDriveSync({ status: 'uploading', fileName });
+      try {
+        const uploaded = await uploadPdfToDrive({
+          fileName,
+          pdfBase64,
+          documentType: 'ci',
+          numeroCI: data.numeroCI,
+          unit: data.proprioPublico,
+        });
+        setDriveSync({
+          status: 'success',
+          fileName: uploaded.fileName,
+          webViewLink: uploaded.webViewLink,
+        });
+      } catch (err) {
+        setDriveSync({
+          status: 'error',
+          fileName,
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Erro ao enviar C.I. para o Google Drive.',
+        });
+      }
     } finally {
       setIsGeneratingPDF(false);
     }
@@ -88,12 +132,90 @@ export function CIWorkspace() {
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-[#146C2E]">Área restrita · Almoxarifado e Manutenção</p>
           <h1 className="text-lg font-bold text-slate-900">Comunicação Interna — Manutenção Predial</h1>
-          <p className="mt-1 text-xs text-slate-600">Preencha, revise e gere o documento oficial de C.I.</p>
+          <p className="mt-1 text-xs text-slate-600">Preencha, revise e gere o documento oficial de C.I. (salvo automaticamente na pasta do Google Drive).</p>
         </div>
-        <button type="button" onClick={() => void handleDownload()} disabled={isGeneratingPDF} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-[#146C2E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0f5423] disabled:opacity-60">
-          <FileDown className="h-4 w-4" />{isGeneratingPDF ? 'Gerando PDF...' : 'Salvar em PDF'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleDownload(ciData, false)}
+            disabled={isGeneratingPDF || driveSync.status === 'uploading'}
+            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-[#146C2E] bg-white px-3.5 py-2 text-xs font-semibold text-[#146C2E] hover:bg-emerald-50 disabled:opacity-60 cursor-pointer"
+          >
+            <CloudUpload className="h-4 w-4" />
+            {driveSync.status === 'uploading' ? 'Enviando ao Drive...' : 'Enviar ao Drive'}
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleDownload(ciData, true)}
+            disabled={isGeneratingPDF || driveSync.status === 'uploading'}
+            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-md bg-[#146C2E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0f5423] disabled:opacity-60 cursor-pointer"
+          >
+            <FileDown className="h-4 w-4" />
+            {isGeneratingPDF ? 'Gerando PDF...' : 'Salvar em PDF'}
+          </button>
+        </div>
       </div>
+
+      {driveSync.status !== 'idle' ? (
+        <div
+          role="status"
+          className={`no-print flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-2.5 text-xs font-medium ${
+            driveSync.status === 'uploading'
+              ? 'border-blue-200 bg-blue-50 text-blue-900'
+              : driveSync.status === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+              : 'border-red-200 bg-red-50 text-red-900'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {driveSync.status === 'uploading' ? (
+              <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+            ) : driveSync.status === 'success' ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+            ) : (
+              <AlertCircle className="h-4 w-4 shrink-0" />
+            )}
+            <span>
+              {driveSync.status === 'uploading'
+                ? `Enviando "${driveSync.fileName}" para o Google Drive...`
+                : driveSync.status === 'success'
+                ? `"${driveSync.fileName}" salvo na pasta do Google Drive.`
+                : `Falha ao enviar "${driveSync.fileName}" ao Google Drive: ${driveSync.message}`}
+            </span>
+          </div>
+          <div className="flex items-center gap-3">
+            {driveSync.status === 'success' ? (
+              <>
+                <a
+                  href={driveSync.webViewLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 underline font-semibold"
+                >
+                  Abrir PDF <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+                <a
+                  href={DRIVE_FOLDER_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 underline"
+                >
+                  Abrir Pasta <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </>
+            ) : null}
+            {driveSync.status === 'error' ? (
+              <button
+                type="button"
+                onClick={() => void handleDownload(ciData, false)}
+                className="underline font-semibold cursor-pointer"
+              >
+                Tentar novamente
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
 
       <nav aria-label="Seções de Comunicação Interna" className="no-print flex gap-1 overflow-x-auto rounded-lg border border-slate-200 bg-white p-1">
         {([['editor', 'Preencher C.I.'], ['units', `Unidades (${units.length})`], ['history', `Histórico (${history.length})`]] as [CINavigationTab, string][]).map(([tab, label]) => (

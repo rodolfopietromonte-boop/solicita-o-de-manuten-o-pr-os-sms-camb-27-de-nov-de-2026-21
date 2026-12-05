@@ -1,8 +1,22 @@
-import { useRef, useState } from 'react';
-import { ArrowLeft, FileDown, Printer, Search } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  CloudUpload,
+  ExternalLink,
+  FileDown,
+  Loader2,
+  Printer,
+  Search,
+} from 'lucide-react';
 import type { MaintenanceOrder } from '../types/maintenance';
 import { downloadOrderPdf } from '../utils/pdfPrinter';
+import { uploadPdfToDrive } from '../utils/driveUpload';
 import cabecalhoCambe from '../assets/cabecalho-cambe.png';
+
+const DRIVE_FOLDER_URL =
+  'https://drive.google.com/drive/folders/1aeZVPz-WH9_GmZSqfA8-pPJs7_rsV8kY';
 
 interface PrintableOrderViewProps {
   order: MaintenanceOrder;
@@ -11,6 +25,12 @@ interface PrintableOrderViewProps {
   onCreateAnother: () => void;
 }
 
+type DriveSyncState =
+  | { status: 'idle' }
+  | { status: 'uploading' }
+  | { status: 'success'; webViewLink: string }
+  | { status: 'error'; message: string };
+
 export function PrintableOrderView({
   order,
   justSubmitted,
@@ -18,22 +38,67 @@ export function PrintableOrderView({
   onCreateAnother,
 }: PrintableOrderViewProps) {
   const sheetRef = useRef<HTMLDivElement | null>(null);
+  const autoUploadedProtocolRef = useRef<string | null>(null);
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [driveSync, setDriveSync] = useState<DriveSyncState>({ status: 'idle' });
 
   const isPredial = order.discipline === 'predial';
 
+  const generateAndUpload = useCallback(
+    async (saveLocal: boolean) => {
+      if (!sheetRef.current) return;
+      if (saveLocal) setIsDownloadingPdf(true);
+      setPdfError(null);
+      setDriveSync({ status: 'uploading' });
+
+      try {
+        const { fileName, pdfBase64 } = await downloadOrderPdf(
+          sheetRef.current,
+          order.protocol,
+          { saveLocal }
+        );
+        const uploaded = await uploadPdfToDrive({
+          fileName,
+          pdfBase64,
+          documentType: 'os',
+          protocol: order.protocol,
+          unit: order.unit,
+        });
+        setDriveSync({ status: 'success', webViewLink: uploaded.webViewLink });
+      } catch (err) {
+        if (saveLocal) {
+          setPdfError(
+            'Não foi possível gerar/enviar o arquivo PDF. Use o botão "Imprimir OS" como alternativa.'
+          );
+        }
+        setDriveSync({
+          status: 'error',
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Erro ao enviar PDF da OS para o Google Drive.',
+        });
+      } finally {
+        if (saveLocal) setIsDownloadingPdf(false);
+      }
+    },
+    [order.protocol, order.unit]
+  );
+
+  useEffect(() => {
+    if (!justSubmitted) return;
+    if (autoUploadedProtocolRef.current === order.protocol) return;
+    autoUploadedProtocolRef.current = order.protocol;
+
+    const timer = window.setTimeout(() => {
+      void generateAndUpload(false);
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [justSubmitted, order.protocol, generateAndUpload]);
+
   const handleDownloadPdf = async () => {
-    if (!sheetRef.current) return;
-    setIsDownloadingPdf(true);
-    setPdfError(null);
-    try {
-      await downloadOrderPdf(sheetRef.current, order.protocol);
-    } catch {
-      setPdfError('Não foi possível gerar o arquivo PDF. Use o botão "Imprimir OS" como alternativa.');
-    } finally {
-      setIsDownloadingPdf(false);
-    }
+    await generateAndUpload(true);
   };
 
   return (
@@ -77,6 +142,18 @@ export function PrintableOrderView({
 
           <button
             type="button"
+            onClick={() => void generateAndUpload(false)}
+            disabled={driveSync.status === 'uploading' || isDownloadingPdf}
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold text-[#146C2E] bg-emerald-50 border border-emerald-200 rounded-md hover:bg-emerald-100 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <CloudUpload className="w-4 h-4" />
+            <span>
+              {driveSync.status === 'uploading' ? 'Enviando...' : 'Salvar no Drive'}
+            </span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => onGoToStatus(order.protocol)}
             className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
@@ -94,6 +171,67 @@ export function PrintableOrderView({
           </button>
         </div>
       </div>
+
+      {driveSync.status !== 'idle' ? (
+        <div
+          role="status"
+          className={`no-print print:hidden max-w-[820px] mx-auto flex flex-wrap items-center justify-between gap-2 rounded-md border px-3.5 py-2.5 text-xs font-medium ${
+            driveSync.status === 'uploading'
+              ? 'border-blue-200 bg-blue-50 text-blue-900'
+              : driveSync.status === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+              : 'border-red-200 bg-red-50 text-red-900'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {driveSync.status === 'uploading' ? (
+              <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+            ) : driveSync.status === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0" />
+            )}
+            <span>
+              {driveSync.status === 'uploading'
+                ? `Enviando ${order.protocol}.pdf para o Google Drive...`
+                : driveSync.status === 'success'
+                ? `${order.protocol}.pdf salvo na pasta do Google Drive.`
+                : `Falha ao enviar para o Google Drive: ${driveSync.message}`}
+            </span>
+          </div>
+          <div className="flex items-center gap-3">
+            {driveSync.status === 'success' ? (
+              <>
+                <a
+                  href={driveSync.webViewLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 underline font-semibold"
+                >
+                  Abrir PDF <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+                <a
+                  href={DRIVE_FOLDER_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 underline"
+                >
+                  Abrir Pasta <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              </>
+            ) : null}
+            {driveSync.status === 'error' ? (
+              <button
+                type="button"
+                onClick={() => void generateAndUpload(false)}
+                className="underline font-semibold cursor-pointer"
+              >
+                Tentar novamente
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
 
       {pdfError ? (
         <div

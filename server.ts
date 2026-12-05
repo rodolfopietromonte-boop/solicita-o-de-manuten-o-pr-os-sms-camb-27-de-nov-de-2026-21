@@ -5,6 +5,7 @@ import path from 'path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { createServer as createViteServer } from 'vite';
+import { uploadPdfToGoogleDrive } from './lib/googleDrive';
 
 const PORT = 3000;
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -623,6 +624,43 @@ async function startServer() {
       res.json({ order: orders[idx] });
     }
   );
+
+  app.post('/api/drive/upload', async (req, res) => {
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const fileName =
+        typeof body.fileName === 'string' ? body.fileName.trim() : '';
+      const pdfBase64 =
+        typeof body.pdfBase64 === 'string' ? body.pdfBase64 : '';
+      const documentType = body.documentType === 'os' ? 'os' : 'ci';
+      const numeroCI =
+        typeof body.numeroCI === 'string' ? body.numeroCI.trim() : '';
+      const protocol =
+        typeof body.protocol === 'string' ? body.protocol.trim() : '';
+      const unit = typeof body.unit === 'string' ? body.unit.trim() : '';
+
+      if (!fileName || !pdfBase64) {
+        return res.status(400).json({ error: 'Informe fileName e pdfBase64.' });
+      }
+
+      const result = await uploadPdfToGoogleDrive({
+        fileName,
+        pdfBase64,
+        documentType,
+        numeroCI,
+        protocol,
+        unit,
+      });
+
+      return res.status(200).json(result);
+    } catch (err) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : 'Erro ao enviar PDF para o Google Drive.';
+      return res.status(502).json({ error: message });
+    }
+  });
 
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
