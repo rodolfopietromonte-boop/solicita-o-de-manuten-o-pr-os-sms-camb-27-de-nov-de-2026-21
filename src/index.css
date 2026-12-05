@@ -48,7 +48,7 @@ h1, h2, h3, .font-display {
 
 @page {
   size: A4 portrait;
-  margin: 10mm;
+  margin: 6mm;
 }
 
 @media print {
@@ -57,8 +57,16 @@ h1, h2, h3, .font-display {
     background: #ffffff !important;
     margin: 0 !important;
     padding: 0 !important;
+    height: auto !important;
+    min-height: 0 !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+
+  #top {
+    min-height: 0 !important;
+    height: auto !important;
+    background: #ffffff !important;
   }
 
   .no-print,
@@ -73,6 +81,80 @@ h1, h2, h3, .font-display {
     padding: 0 !important;
     border: 0 !important;
     box-shadow: none !important;
+    zoom: 0.86;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .printable-sheet .print-official-img {
+    max-width: 420px !important;
+  }
+
+  .printable-sheet .print-header {
+    padding-bottom: 6px !important;
+  }
+
+  .printable-sheet .print-doc-bar {
+    margin-top: 6px !important;
+    padding-top: 6px !important;
+  }
+
+  .printable-sheet .print-meta-strip {
+    margin-top: 6px !important;
+    padding: 4px 10px !important;
+  }
+
+  .printable-sheet .print-section {
+    margin-top: 8px !important;
+  }
+
+  .printable-sheet .print-section-title {
+    margin-bottom: 5px !important;
+    padding-bottom: 2px !important;
+  }
+
+  .printable-sheet .print-grid {
+    row-gap: 4px !important;
+  }
+
+  .printable-sheet .print-kv-val {
+    padding-top: 1px !important;
+    padding-bottom: 2px !important;
+  }
+
+  .printable-sheet .print-desc-box {
+    padding: 6px 8px !important;
+  }
+
+  .printable-sheet .print-field-exec {
+    margin-top: 8px !important;
+    padding: 8px 10px !important;
+  }
+
+  .printable-sheet .print-exec-line {
+    height: 15px !important;
+  }
+
+  .printable-sheet .print-signatures {
+    margin-top: 12px !important;
+  }
+
+  .printable-sheet .print-sig-line {
+    height: 18px !important;
+  }
+
+  .printable-sheet .print-stub-wrap {
+    margin-top: 8px !important;
+    padding-top: 6px !important;
+  }
+
+  .printable-sheet .print-stub-box {
+    padding: 6px 10px !important;
+  }
+
+  .printable-sheet .print-footer {
+    margin-top: 6px !important;
+    padding-top: 4px !important;
   }
 }
 
