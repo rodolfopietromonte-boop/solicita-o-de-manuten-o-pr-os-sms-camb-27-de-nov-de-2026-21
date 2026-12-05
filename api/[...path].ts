@@ -109,6 +109,15 @@ async function deleteCi(id: string): Promise<Record<string, any>[]> {
   return await listCis();
 }
 
+async function clearCis(): Promise<void> {
+  const primary = await db!.from('maintenance_cis').delete().neq('id', '');
+  if (!primary.error) return;
+  if (!isMissingTableError(primary.error)) throw primary.error;
+
+  const fb = await db!.from('maintenance_orders').delete().like('protocol', `${CI_PREFIX}%`);
+  if (fb.error) throw fb.error;
+}
+
 async function authorize(req: VercelRequest) {
   const token = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token || !authClient) return null;
@@ -213,6 +222,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           savedBy: staffProfile.email,
         });
         return item ? res.json({ item }) : res.status(404).json({ error: 'C.I. não encontrada no histórico.' });
+      }
+      if (path === '/cis' && req.method === 'DELETE') {
+        await clearCis();
+        return res.json({ deleted: true, cis: [] });
       }
       if (ciOne && req.method === 'DELETE') {
         const id = decodeURIComponent(ciOne[1]);

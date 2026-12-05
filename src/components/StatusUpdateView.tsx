@@ -56,7 +56,8 @@ const QUICK_TECH_NOTES = [
   'Serviço executado e testado em conjunto com a unidade.',
 ];
 
-function parseOrderDate(value: string): Date | null {
+function parseOrderDate(value?: string | null): Date | null {
+  if (!value || typeof value !== 'string') return null;
   const match = value.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2}))?/);
   const date = match
     ? new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1]), Number(match[4] || 0), Number(match[5] || 0))
