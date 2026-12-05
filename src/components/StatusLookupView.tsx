@@ -451,7 +451,7 @@ export function StatusLookupView({
               <span>Histórico de Movimentações</span>
             </h3>
             <ol className="space-y-3 border-l border-slate-200 ml-2 pl-4">
-              {[...lookedUpOrder.timeline].reverse().map((evt) => (
+              {[...(lookedUpOrder.timeline || [])].reverse().map((evt) => (
                 <li key={evt.id} className="relative text-xs">
                   <span className="font-mono-tabular text-[11px] text-slate-500">
                     {evt.at}
