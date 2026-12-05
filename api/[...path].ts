@@ -17,11 +17,15 @@ const stamp = () => { const p = dateParts(); return `${p.day}/${p.month}/${p.yea
 const sla = (priority: string) => priority === 'Emergência' ? 'Atendimento imediato (até 2h)' : priority === 'Alta' ? 'Até 24 horas' : priority === 'Normal' ? 'Até 48 horas' : 'Até 72 horas úteis';
 
 async function orders() {
-  const { data, error } = await db!.from('maintenance_orders').select('payload').order('created_at', { ascending: false });
+  const { data, error } = await db!
+    .from('maintenance_orders')
+    .select('protocol, payload')
+    .not('protocol', 'like', 'CI-HIST-%')
+    .order('created_at', { ascending: false });
   if (error) throw error;
   return (data || [])
-    .map((row) => row.payload as Record<string, any>)
-    .filter((o) => !String(o?.protocol || '').startsWith('CI-HIST-'));
+    .filter((row) => !String(row.protocol || '').startsWith('CI-HIST-') && Boolean(row.payload?.protocol))
+    .map((row) => row.payload as Record<string, any>);
 }
 
 const CI_PREFIX = 'CI-HIST-';

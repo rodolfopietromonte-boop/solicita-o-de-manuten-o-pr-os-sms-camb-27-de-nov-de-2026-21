@@ -963,7 +963,7 @@ export function StatusUpdateView({
                   <span>Histórico de Movimentações</span>
                 </h3>
                 <ol className="space-y-2.5 border-l border-slate-200 ml-2 pl-4">
-                  {[...selectedOrder.timeline].reverse().map((evt) => (
+                  {[...(selectedOrder.timeline || [])].reverse().map((evt) => (
                     <li key={evt.id} className="text-xs">
                       <span className="font-mono-tabular text-[11px] text-slate-500">
                         {evt.at}
