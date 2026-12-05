@@ -31,6 +31,9 @@ const ISOLATED_ORDER_CSS = `
   #pdf-order-root .printable-sheet {
     width: 100%;
     max-width: none;
+    min-height: 1046px;
+    display: flex;
+    flex-direction: column;
     margin: 0;
     padding: 0;
     border: 0;
@@ -236,6 +239,7 @@ const ISOLATED_ORDER_CSS = `
 
   .print-field-exec {
     margin-top: 9px;
+    margin-bottom: 12px;
     border: 1px solid #94a3b8;
     border-radius: 5px;
     padding: 8px 10px;
@@ -282,8 +286,8 @@ const ISOLATED_ORDER_CSS = `
   }
 
   .print-stub-wrap {
-    margin-top: 9px;
-    padding-top: 7px;
+    margin-top: auto;
+    padding-top: 10px;
     border-top: 1.5px dashed #94a3b8;
   }
 
