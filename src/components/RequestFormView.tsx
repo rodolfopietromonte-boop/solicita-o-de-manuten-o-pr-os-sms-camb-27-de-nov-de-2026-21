@@ -15,7 +15,6 @@ import {
   MapPin,
   Mic,
   MicOff,
-  Printer,
   Scale,
   Scan,
   Search,
@@ -276,11 +275,17 @@ export function RequestFormView({
     );
   }, [medicoRoomSearch]);
 
-  const recentUnitOrders = useMemo(() => {
-    return orders
-      .filter((o) => o.unit === unit && o.discipline === discipline)
-      .slice(0, 4);
-  }, [orders, unit, discipline]);
+  const hasRecentSameProblem = useMemo(() => {
+    const targetSector = isPredial ? selectedRoom.name : medicoSector;
+    return orders.some(
+      (o) =>
+        o.unit === unit &&
+        o.discipline === discipline &&
+        o.status !== 'Concluída' &&
+        (o.sectorLocation === targetSector ||
+          targetSector.toLowerCase().includes(o.sectorLocation.toLowerCase()))
+    );
+  }, [orders, unit, discipline, isPredial, selectedRoom.name, medicoSector]);
 
   const handleSelectFront = (next: Discipline) => {
     setDiscipline(next);
@@ -727,29 +732,16 @@ export function RequestFormView({
                 )}
               </div>
 
-              {/* Anti-duplicity warning */}
+              {/* Anti-duplicity warning (without exposing ticket details) */}
               {openOrdersInSelectedRoom.length > 0 ? (
                 <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs space-y-1">
                   <div className="font-bold text-amber-800 flex items-center gap-1.5">
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                    <span>Já existe OS predial aberta neste ambiente ({unit})</span>
+                    <span>Já foi aberto um chamado recentemente para este mesmo ambiente nesta unidade.</span>
                   </div>
-                  {openOrdersInSelectedRoom.map((o) => (
-                    <div key={o.protocol} className="flex flex-wrap items-center justify-between gap-2 text-slate-700">
-                      <span>
-                        <strong>{o.protocol}</strong>: {o.title} ({o.status})
-                      </span>
-                      {onGoToStatus ? (
-                        <button
-                          type="button"
-                          onClick={() => onGoToStatus(o.protocol)}
-                          className="underline font-semibold text-[#146C2E] cursor-pointer"
-                        >
-                          Ver OS
-                        </button>
-                      ) : null}
-                    </div>
-                  ))}
+                  <p className="text-amber-900/80">
+                    Verifique com a equipe local antes de enviar para evitar chamados duplicados.
+                  </p>
                 </div>
               ) : null}
 
@@ -1287,58 +1279,20 @@ export function RequestFormView({
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3 shadow-2xs">
-            <div className={`text-xs font-bold uppercase tracking-wider ${accentText}`}>
-              Chamados Recentes ({unit})
-            </div>
-            {recentUnitOrders.length === 0 ? (
-              <p className="text-xs text-slate-500">
-                Nenhuma OS recente desta frente registrada para {unit}.
-              </p>
-            ) : (
-              <div className="divide-y divide-slate-100">
-                {recentUnitOrders.map((o) => (
-                  <div key={o.protocol} className="py-2.5 space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono-tabular text-xs font-bold text-[#146C2E]">
-                        {o.protocol}
-                      </span>
-                      <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                        {o.status}
-                      </span>
-                    </div>
-                    <div className="text-xs font-medium text-slate-900 line-clamp-1">
-                      {o.title}
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] text-slate-500">
-                      <span className="truncate">{o.sectorLocation}</span>
-                      <div className="flex items-center gap-2 shrink-0">
-                        {onOpenPrint ? (
-                          <button
-                            type="button"
-                            onClick={() => onOpenPrint(o)}
-                            className="inline-flex items-center gap-1 text-[#146C2E] hover:underline cursor-pointer"
-                          >
-                            <Printer className="w-3 h-3" />
-                            <span>A4</span>
-                          </button>
-                        ) : null}
-                        {onGoToStatus ? (
-                          <button
-                            type="button"
-                            onClick={() => onGoToStatus(o.protocol)}
-                            className="underline hover:text-slate-800 cursor-pointer"
-                          >
-                            Ver
-                          </button>
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
-                ))}
+          {hasRecentSameProblem ? (
+            <div
+              role="status"
+              className="bg-amber-50 border border-amber-300/80 rounded-2xl p-4 space-y-1.5 shadow-2xs"
+            >
+              <div className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+                <span>Chamado recente para o mesmo problema</span>
               </div>
-            )}
-          </div>
+              <p className="text-xs text-amber-800 leading-relaxed">
+                Já foi aberto um chamado recentemente para este mesmo local/problema nesta unidade. Confirme com a equipe local se ainda é necessário enviar outro.
+              </p>
+            </div>
+          ) : null}
         </aside>
       </form>
     </div>
