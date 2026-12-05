@@ -735,6 +735,15 @@ async function startServer() {
   );
 
   app.delete(
+    '/api/cis',
+    requireAuthorizedStaff,
+    (_req: AuthenticatedStaffRequest, res) => {
+      writeCiHistory([]);
+      res.json({ deleted: true, cis: [] });
+    }
+  );
+
+  app.delete(
     '/api/cis/:id',
     requireAuthorizedStaff,
     (req: AuthenticatedStaffRequest, res) => {
