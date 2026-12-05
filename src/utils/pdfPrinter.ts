@@ -337,7 +337,7 @@ export async function downloadOrderPdf(
     const pdfOptions = {
       margin: [6, 6, 6, 6] as [number, number, number, number],
       filename: fileName,
-      image: { type: 'png' as const },
+      image: { type: 'jpeg' as const, quality: 0.92 },
       pagebreak: {
         mode: ['css', 'legacy'],
         avoid: [
@@ -350,7 +350,7 @@ export async function downloadOrderPdf(
         ],
       },
       html2canvas: {
-        scale: 2,
+        scale: 1.5,
         useCORS: true,
         backgroundColor: '#ffffff',
         logging: false,
