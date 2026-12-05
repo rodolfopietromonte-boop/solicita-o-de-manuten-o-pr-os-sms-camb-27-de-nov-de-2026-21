@@ -77,6 +77,9 @@ h1, h2, h3, .font-display {
   .printable-sheet {
     max-width: 100% !important;
     width: 100% !important;
+    min-height: 312mm !important;
+    display: flex !important;
+    flex-direction: column !important;
     margin: 0 !important;
     padding: 0 !important;
     border: 0 !important;
@@ -128,6 +131,7 @@ h1, h2, h3, .font-display {
 
   .printable-sheet .print-field-exec {
     margin-top: 8px !important;
+    margin-bottom: 10px !important;
     padding: 8px 10px !important;
   }
 
@@ -144,8 +148,8 @@ h1, h2, h3, .font-display {
   }
 
   .printable-sheet .print-stub-wrap {
-    margin-top: 8px !important;
-    padding-top: 6px !important;
+    margin-top: auto !important;
+    padding-top: 8px !important;
   }
 
   .printable-sheet .print-stub-box {
