@@ -11,6 +11,7 @@ const PORT = 3000;
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'maintenance_orders.json');
 const STAFF_FILE = path.join(DATA_DIR, 'authorized_staff.json');
+const CI_HISTORY_FILE = path.join(DATA_DIR, 'ci_history.json');
 const MASTER_EMAIL = (
   process.env.MASTER_ADMIN_EMAIL || 'rpmonte@cambe.pr.gov.br'
 )
@@ -134,6 +135,36 @@ function ensureDb(): void {
     ];
     fs.writeFileSync(STAFF_FILE, JSON.stringify(initialStaff, null, 2), 'utf8');
   }
+  if (!fs.existsSync(CI_HISTORY_FILE)) {
+    fs.writeFileSync(CI_HISTORY_FILE, JSON.stringify([], null, 2), 'utf8');
+  }
+}
+
+interface StoredCIHistoryItem {
+  id: string;
+  savedAt: string;
+  savedBy?: string;
+  data: Record<string, unknown>;
+}
+
+function readCiHistory(): StoredCIHistoryItem[] {
+  ensureDb();
+  try {
+    const raw = fs.readFileSync(CI_HISTORY_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    const list = Array.isArray(parsed) ? (parsed as StoredCIHistoryItem[]) : [];
+    return list.sort(
+      (a, b) =>
+        new Date(b.savedAt || 0).getTime() - new Date(a.savedAt || 0).getTime()
+    );
+  } catch {
+    return [];
+  }
+}
+
+function writeCiHistory(items: StoredCIHistoryItem[]): void {
+  ensureDb();
+  fs.writeFileSync(CI_HISTORY_FILE, JSON.stringify(items, null, 2), 'utf8');
 }
 
 function readStaff(): StaffEntry[] {
@@ -622,6 +653,96 @@ async function startServer() {
 
       writeOrders(orders);
       res.json({ order: orders[idx] });
+    }
+  );
+
+  app.get(
+    '/api/cis',
+    requireAuthorizedStaff,
+    (_req: AuthenticatedStaffRequest, res) => {
+      res.json({ cis: readCiHistory() });
+    }
+  );
+
+  app.post(
+    '/api/cis',
+    requireAuthorizedStaff,
+    (req: AuthenticatedStaffRequest, res) => {
+      const rawData = req.body?.data;
+      if (!rawData || typeof rawData !== 'object') {
+        res.status(400).json({ error: 'Dados da C.I. inválidos.' });
+        return;
+      }
+
+      const data = rawData as Record<string, unknown>;
+      const numeroCI = cleanStr(data.numeroCI, 60);
+      if (!numeroCI) {
+        res.status(400).json({ error: 'Informe o número da C.I.' });
+        return;
+      }
+
+      const id = cleanStr(req.body?.id, 80) || `${Date.now()}`;
+      const savedAt = cleanStr(req.body?.savedAt, 60) || new Date().toISOString();
+      const savedBy = req.staffUser?.email || '';
+
+      const entry: StoredCIHistoryItem = {
+        id,
+        savedAt,
+        savedBy,
+        data: { ...data, numeroCI },
+      };
+
+      const existing = readCiHistory();
+      const normalizedNum = numeroCI.toLowerCase();
+      const filtered = existing.filter(
+        (item) =>
+          item.id !== id &&
+          String(item.data?.numeroCI || '').trim().toLowerCase() !== normalizedNum
+      );
+      const next = [entry, ...filtered].slice(0, 500);
+      writeCiHistory(next);
+      res.status(201).json({ item: entry, cis: next });
+    }
+  );
+
+  app.patch(
+    '/api/cis/:id',
+    requireAuthorizedStaff,
+    (req: AuthenticatedStaffRequest, res) => {
+      const id = cleanStr(req.params.id, 80);
+      const items = readCiHistory();
+      const idx = items.findIndex((item) => item.id === id);
+      if (idx === -1) {
+        res.status(404).json({ error: 'C.I. não encontrada no histórico.' });
+        return;
+      }
+
+      const current = items[idx];
+      if (typeof req.body?.idEciga === 'string') {
+        current.data = {
+          ...current.data,
+          idEciga: cleanStr(req.body.idEciga, 120),
+        };
+      }
+      if (req.body?.data && typeof req.body.data === 'object') {
+        current.data = req.body.data as Record<string, unknown>;
+      }
+      current.savedBy = req.staffUser?.email || current.savedBy;
+      items[idx] = current;
+      writeCiHistory(items);
+      res.json({ item: current });
+    }
+  );
+
+  app.delete(
+    '/api/cis/:id',
+    requireAuthorizedStaff,
+    (req: AuthenticatedStaffRequest, res) => {
+      const id = cleanStr(req.params.id, 80);
+      const items = readCiHistory();
+      const next = items.filter((item) => item.id !== id);
+      writeCiHistory(next);
+      res.json({ deleted: true, id, cis: next });
     }
   );
 

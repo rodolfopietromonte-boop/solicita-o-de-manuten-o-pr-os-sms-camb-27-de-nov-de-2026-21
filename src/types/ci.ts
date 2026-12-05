@@ -105,5 +105,6 @@ export interface ServicePreset {
 export interface SavedCIHistoryItem {
   id: string;
   savedAt: string;
+  savedBy?: string;
   data: CIDocumentData;
 }
