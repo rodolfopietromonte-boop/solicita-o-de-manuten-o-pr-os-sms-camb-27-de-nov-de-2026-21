@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
-import { Copy, FileDown, Search, Trash2 } from 'lucide-react';
+import { Copy, FileDown, RefreshCw, Search, Trash2 } from 'lucide-react';
 import { SavedCIHistoryItem } from '../types/ci';
 
 interface HistoryViewProps {
   history: SavedCIHistoryItem[];
+  isLoading?: boolean;
+  historyError?: string | null;
+  onRefresh?: () => void;
   onLoadItem: (item: SavedCIHistoryItem, asNewIncrement?: boolean) => void;
   onDownloadItem: (item: SavedCIHistoryItem) => void;
   onUpdateEciga: (id: string, value: string) => void;
@@ -13,6 +16,9 @@ interface HistoryViewProps {
 
 export const HistoryView: React.FC<HistoryViewProps> = ({
   history,
+  isLoading = false,
+  historyError = null,
+  onRefresh,
   onLoadItem,
   onDownloadItem,
   onUpdateEciga,
@@ -37,28 +43,51 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <div className="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">Histórico de C.I.s emitidas ({history.length})</h2>
+            <h2 className="text-base font-semibold text-slate-900">Histórico compartilhado de C.I.s emitidas ({history.length})</h2>
             <p className="text-xs text-slate-500">
-              Reabra qualquer solicitação para alterar o número da C.I., duplicar ou baixar o PDF novamente.
+              Todas as C.I.s salvas pela equipe autorizada ficam disponíveis aqui em qualquer dispositivo ou navegador.
             </p>
           </div>
-          <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar nº da C.I., UBS ou serviço..."
-              className="w-full pl-9 pr-3 py-1.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-[#146C2E]"
-            />
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            {onRefresh ? (
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={isLoading}
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+                Atualizar
+              </button>
+            ) : null}
+            <div className="relative flex-1 sm:w-72">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar nº da C.I., UBS ou serviço..."
+                className="w-full pl-9 pr-3 py-1.5 text-sm border border-slate-300 rounded-md focus:outline-none focus:border-[#146C2E]"
+              />
+            </div>
           </div>
         </div>
 
-        {filtered.length === 0 ? (
+        {historyError ? (
+          <div className="border-b border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800">
+            {historyError}
+          </div>
+        ) : null}
+
+        {isLoading && history.length === 0 ? (
+          <div className="p-10 text-center text-sm text-slate-500">
+            Carregando histórico compartilhado de C.I.s...
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="p-10 text-center space-y-3">
             <p className="text-sm text-slate-600">
               {history.length === 0
-                ? 'Nenhuma C.I. foi salva em PDF ainda neste navegador.'
+                ? 'Nenhuma C.I. foi salva no histórico compartilhado ainda.'
                 : 'Nenhum registro encontrado para essa pesquisa.'}
             </p>
             {history.length === 0 && (

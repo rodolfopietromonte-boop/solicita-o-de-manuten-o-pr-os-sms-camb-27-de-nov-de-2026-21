@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -22,6 +22,7 @@ import { UnitsManager } from './UnitsManager';
 import { HistoryView } from './HistoryView';
 import { generateCIPDF } from '../utils/ciPdfGenerator';
 import { uploadPdfToDrive } from '../utils/driveUpload';
+import { useAuth } from '../contexts/AuthContext';
 
 const DRIVE_FOLDER_URL =
   'https://drive.google.com/drive/folders/1aeZVPz-WH9_GmZSqfA8-pPJs7_rsV8kY';
@@ -48,6 +49,7 @@ function readStored<T>(key: string, fallback: T): T {
 }
 
 export function CIWorkspace() {
+  const { getIdToken, staffProfile } = useAuth();
   const [activeTab, setActiveTab] = useState<CINavigationTab>('editor');
   const [previewPage, setPreviewPage] = useState<'all' | 1 | 2>('all');
   const [mobilePane, setMobilePane] = useState<'form' | 'preview'>('form');
@@ -55,10 +57,15 @@ export function CIWorkspace() {
   const [driveSync, setDriveSync] = useState<DriveSyncState>({ status: 'idle' });
   const [units, setUnits] = useState<PublicUnit[]>(() => readStored(STORAGE_UNITS_KEY, DEFAULT_CAMBE_UNITS));
   const [history, setHistory] = useState<SavedCIHistoryItem[]>(() => readStored(STORAGE_HISTORY_KEY, []));
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const [ciData, setCiData] = useState<CIDocumentData>(() => {
     const lastNumber = readStored<string | null>(STORAGE_LAST_NUM_KEY, null);
     return createDefaultCIData(lastNumber ? incrementCINumber(lastNumber) : '589/2026');
   });
+
+  const hasSyncedLocalRef = useRef(false);
+  const ecigaTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   useEffect(() => {
     try { localStorage.setItem(STORAGE_UNITS_KEY, JSON.stringify(units)); } catch { /* storage may be unavailable */ }
@@ -66,6 +73,82 @@ export function CIWorkspace() {
   useEffect(() => {
     try { localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(history)); } catch { /* storage may be unavailable */ }
   }, [history]);
+
+  const fetchHistory = useCallback(async () => {
+    if (!staffProfile?.authorized) return;
+    setIsLoadingHistory(true);
+    setHistoryError(null);
+    try {
+      const token = await getIdToken();
+      if (!token) return;
+      const res = await fetch('/api/cis', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setHistoryError(json.error || 'Não foi possível carregar o histórico compartilhado.');
+        return;
+      }
+
+      let serverList: SavedCIHistoryItem[] = Array.isArray(json.cis) ? json.cis : [];
+
+      if (!hasSyncedLocalRef.current) {
+        hasSyncedLocalRef.current = true;
+        const localItems = readStored<SavedCIHistoryItem[]>(STORAGE_HISTORY_KEY, []);
+        const serverNums = new Set(
+          serverList.map((item) => String(item.data?.numeroCI || '').trim().toLowerCase())
+        );
+        const missingLocal = localItems.filter(
+          (item) =>
+            item.data?.numeroCI &&
+            !serverNums.has(String(item.data.numeroCI).trim().toLowerCase())
+        );
+        for (const localItem of missingLocal) {
+          try {
+            const syncRes = await fetch('/api/cis', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify(localItem),
+            });
+            if (syncRes.ok) {
+              const syncJson = await syncRes.json();
+              if (Array.isArray(syncJson.cis)) {
+                serverList = syncJson.cis;
+              }
+            }
+          } catch {
+            // Ignore transient sync error for individual legacy local items
+          }
+        }
+      }
+
+      setHistory(serverList);
+      if (serverList[0]?.data?.numeroCI) {
+        try {
+          localStorage.setItem(STORAGE_LAST_NUM_KEY, JSON.stringify(serverList[0].data.numeroCI));
+        } catch {
+          // ignore
+        }
+      }
+    } catch {
+      setHistoryError('Falha de comunicação ao carregar o histórico compartilhado.');
+    } finally {
+      setIsLoadingHistory(false);
+    }
+  }, [getIdToken, staffProfile?.authorized]);
+
+  useEffect(() => {
+    void fetchHistory();
+  }, [fetchHistory]);
+
+  useEffect(() => {
+    if (activeTab === 'history') {
+      void fetchHistory();
+    }
+  }, [activeTab, fetchHistory]);
 
   const saveUnit = (unit: Omit<PublicUnit, 'id'>) => {
     setUnits((previous) => {
@@ -81,9 +164,36 @@ export function CIWorkspace() {
     setIsGeneratingPDF(true);
     try {
       const { fileName, pdfBase64 } = await generateCIPDF(data, { saveLocal });
-      const entry: SavedCIHistoryItem = { id: `${Date.now()}`, savedAt: new Date().toISOString(), data };
-      setHistory((previous) => [entry, ...previous.filter((item) => item.data.numeroCI !== data.numeroCI)].slice(0, 100));
-      try { localStorage.setItem(STORAGE_LAST_NUM_KEY, data.numeroCI); } catch { /* storage may be unavailable */ }
+      const entry: SavedCIHistoryItem = {
+        id: `${Date.now()}`,
+        savedAt: new Date().toISOString(),
+        savedBy: staffProfile?.email,
+        data,
+      };
+      setHistory((previous) => [entry, ...previous.filter((item) => item.data.numeroCI !== data.numeroCI)].slice(0, 500));
+      try { localStorage.setItem(STORAGE_LAST_NUM_KEY, JSON.stringify(data.numeroCI)); } catch { /* storage may be unavailable */ }
+
+      try {
+        const token = await getIdToken();
+        if (token) {
+          const saveRes = await fetch('/api/cis', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify(entry),
+          });
+          if (saveRes.ok) {
+            const saveJson = await saveRes.json();
+            if (Array.isArray(saveJson.cis)) {
+              setHistory(saveJson.cis);
+            }
+          }
+        }
+      } catch {
+        setHistoryError('C.I. gerada localmente, mas houve falha ao sincronizar com o histórico compartilhado.');
+      }
 
       setDriveSync({ status: 'uploading', fileName });
       try {
@@ -111,6 +221,54 @@ export function CIWorkspace() {
       }
     } finally {
       setIsGeneratingPDF(false);
+    }
+  };
+
+  const handleUpdateEciga = (id: string, value: string) => {
+    setHistory((previous) =>
+      previous.map((item) =>
+        item.id === id ? { ...item, data: { ...item.data, idEciga: value } } : item
+      )
+    );
+    if (ecigaTimersRef.current[id]) {
+      clearTimeout(ecigaTimersRef.current[id]);
+    }
+    ecigaTimersRef.current[id] = setTimeout(async () => {
+      try {
+        const token = await getIdToken();
+        if (!token) return;
+        await fetch(`/api/cis/${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ idEciga: value }),
+        });
+      } catch {
+        // Keep optimistic state on transient failure
+      }
+    }, 500);
+  };
+
+  const handleDeleteHistory = async (id: string) => {
+    setHistory((previous) => previous.filter((entry) => entry.id !== id));
+    try {
+      const token = await getIdToken();
+      if (!token) return;
+      const res = await fetch(`/api/cis/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (Array.isArray(json.cis)) {
+          setHistory(json.cis);
+        }
+      }
+    } catch {
+      setHistoryError('Não foi possível excluir a C.I. do histórico compartilhado.');
+      void fetchHistory();
     }
   };
 
@@ -260,7 +418,7 @@ export function CIWorkspace() {
         </>
       ) : null}
       {activeTab === 'units' ? <div className="no-print"><UnitsManager units={units} onAddUnit={saveUnit} onDeleteUnit={(id) => setUnits((previous) => previous.filter((unit) => unit.id !== id))} onUseUnit={(unit) => { setCiData((previous) => ({ ...previous, proprioPublico: unit.name, enderecoCompleto: unit.address, responsavel: unit.defaultResponsible || previous.responsavel })); setActiveTab('editor'); }}/></div> : null}
-      {activeTab === 'history' ? <div className="no-print"><HistoryView history={history} onLoadItem={loadHistory} onDownloadItem={(item) => void handleDownload(item.data)} onUpdateEciga={(id, value) => setHistory((previous) => previous.map((item) => item.id === id ? { ...item, data: { ...item.data, idEciga: value } } : item))} onDeleteItem={(id) => setHistory((previous) => previous.filter((entry) => entry.id !== id))} onStartNew={() => setActiveTab('editor')}/></div> : null}
+      {activeTab === 'history' ? <div className="no-print"><HistoryView history={history} isLoading={isLoadingHistory} historyError={historyError} onRefresh={() => void fetchHistory()} onLoadItem={loadHistory} onDownloadItem={(item) => void handleDownload(item.data)} onUpdateEciga={handleUpdateEciga} onDeleteItem={(id) => void handleDeleteHistory(id)} onStartNew={() => setActiveTab('editor')}/></div> : null}
     </div>
   );
 }

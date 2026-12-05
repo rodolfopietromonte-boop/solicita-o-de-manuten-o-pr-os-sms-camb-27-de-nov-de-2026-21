@@ -19,7 +19,94 @@ const sla = (priority: string) => priority === 'Emergência' ? 'Atendimento imed
 async function orders() {
   const { data, error } = await db!.from('maintenance_orders').select('payload').order('created_at', { ascending: false });
   if (error) throw error;
-  return (data || []).map((row) => row.payload as Record<string, any>);
+  return (data || [])
+    .map((row) => row.payload as Record<string, any>)
+    .filter((o) => !String(o?.protocol || '').startsWith('CI-HIST-'));
+}
+
+const CI_PREFIX = 'CI-HIST-';
+
+function isMissingTableError(error: { code?: string; message?: string } | null): boolean {
+  if (!error) return false;
+  return error.code === '42P01' || error.code === 'PGRST205' || /maintenance_cis/i.test(error.message || '');
+}
+
+async function listCis(): Promise<Record<string, any>[]> {
+  const primary = await db!.from('maintenance_cis').select('payload').order('saved_at', { ascending: false });
+  if (!primary.error) {
+    return (primary.data || []).map((row) => row.payload as Record<string, any>);
+  }
+  if (!isMissingTableError(primary.error)) throw primary.error;
+
+  const fallback = await db!
+    .from('maintenance_orders')
+    .select('payload')
+    .like('protocol', `${CI_PREFIX}%`)
+    .order('created_at', { ascending: false });
+  if (fallback.error) throw fallback.error;
+  return (fallback.data || [])
+    .map((row) => row.payload as Record<string, any>)
+    .sort((a, b) => new Date(b.savedAt || 0).getTime() - new Date(a.savedAt || 0).getTime());
+}
+
+async function upsertCi(entry: Record<string, any>): Promise<Record<string, any>[]> {
+  const existing = await listCis();
+  const normalizedNum = String(entry.data?.numeroCI || '').trim().toLowerCase();
+  const duplicates = existing.filter(
+    (item) => item.id !== entry.id && String(item.data?.numeroCI || '').trim().toLowerCase() === normalizedNum
+  );
+
+  const primary = await db!.from('maintenance_cis').upsert(
+    { id: entry.id, numero_ci: entry.data?.numeroCI || '', saved_at: entry.savedAt, payload: entry },
+    { onConflict: 'id' }
+  );
+  if (!primary.error) {
+    for (const dup of duplicates) {
+      await db!.from('maintenance_cis').delete().eq('id', dup.id);
+    }
+    return await listCis();
+  }
+  if (!isMissingTableError(primary.error)) throw primary.error;
+
+  const fb = await db!.from('maintenance_orders').upsert(
+    { protocol: `${CI_PREFIX}${entry.id}`, payload: entry },
+    { onConflict: 'protocol' }
+  );
+  if (fb.error) throw fb.error;
+  for (const dup of duplicates) {
+    await db!.from('maintenance_orders').delete().eq('protocol', `${CI_PREFIX}${dup.id}`);
+  }
+  return await listCis();
+}
+
+async function patchCi(id: string, patch: { idEciga?: string; data?: Record<string, any>; savedBy?: string }): Promise<Record<string, any> | null> {
+  const existing = await listCis();
+  const current = existing.find((item) => item.id === id);
+  if (!current) return null;
+
+  const nextData = patch.data ? { ...patch.data } : { ...(current.data || {}) };
+  if (typeof patch.idEciga === 'string') {
+    nextData.idEciga = patch.idEciga;
+  }
+  const updated = { ...current, savedBy: patch.savedBy || current.savedBy, data: nextData };
+
+  const primary = await db!.from('maintenance_cis').update({ payload: updated }).eq('id', id);
+  if (!primary.error) return updated;
+  if (!isMissingTableError(primary.error)) throw primary.error;
+
+  const fb = await db!.from('maintenance_orders').update({ payload: updated }).eq('protocol', `${CI_PREFIX}${id}`);
+  if (fb.error) throw fb.error;
+  return updated;
+}
+
+async function deleteCi(id: string): Promise<Record<string, any>[]> {
+  const primary = await db!.from('maintenance_cis').delete().eq('id', id);
+  if (!primary.error) return await listCis();
+  if (!isMissingTableError(primary.error)) throw primary.error;
+
+  const fb = await db!.from('maintenance_orders').delete().eq('protocol', `${CI_PREFIX}${id}`);
+  if (fb.error) throw fb.error;
+  return await listCis();
 }
 
 async function authorize(req: VercelRequest) {
@@ -100,8 +187,38 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const staffProfile = await authorize(req);
-    if (path.startsWith('/admin/') || path.endsWith('/progress')) {
+    if (path.startsWith('/admin/') || path.endsWith('/progress') || path === '/cis' || path.startsWith('/cis/')) {
       if (!staffProfile) return res.status(401).json({ error: 'Sessão inválida ou conta sem autorização para a equipe de manutenção.' });
+      if (path === '/cis' && req.method === 'GET') {
+        const cis = await listCis();
+        return res.json({ cis });
+      }
+      if (path === '/cis' && req.method === 'POST') {
+        const rawData = req.body?.data;
+        if (!rawData || typeof rawData !== 'object') return res.status(400).json({ error: 'Dados da C.I. inválidos.' });
+        const numeroCI = clean((rawData as Record<string, unknown>).numeroCI, 60);
+        if (!numeroCI) return res.status(400).json({ error: 'Informe o número da C.I.' });
+        const id = clean(req.body?.id, 80) || `${Date.now()}`;
+        const savedAt = clean(req.body?.savedAt, 60) || new Date().toISOString();
+        const entry = { id, savedAt, savedBy: staffProfile.email, data: { ...(rawData as Record<string, unknown>), numeroCI } };
+        const cis = await upsertCi(entry);
+        return res.status(201).json({ item: entry, cis });
+      }
+      const ciOne = path.match(/^\/cis\/([^/]+)$/);
+      if (ciOne && req.method === 'PATCH') {
+        const id = decodeURIComponent(ciOne[1]);
+        const item = await patchCi(id, {
+          idEciga: typeof req.body?.idEciga === 'string' ? clean(req.body.idEciga, 120) : undefined,
+          data: req.body?.data && typeof req.body.data === 'object' ? (req.body.data as Record<string, any>) : undefined,
+          savedBy: staffProfile.email,
+        });
+        return item ? res.json({ item }) : res.status(404).json({ error: 'C.I. não encontrada no histórico.' });
+      }
+      if (ciOne && req.method === 'DELETE') {
+        const id = decodeURIComponent(ciOne[1]);
+        const cis = await deleteCi(id);
+        return res.json({ deleted: true, id, cis });
+      }
       if (path === '/admin/me' && req.method === 'GET') return res.json({ authorized: true, ...staffProfile });
       if (path === '/admin/staff' && req.method === 'GET') {
         if (!staffProfile.isMaster) return res.status(403).json({ error: 'Apenas o usuário master pode gerenciar a equipe.' });
