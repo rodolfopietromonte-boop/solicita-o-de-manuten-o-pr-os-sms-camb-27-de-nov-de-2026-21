@@ -58,12 +58,33 @@ export function PrintableOrderView({
       setPdfError(null);
       setDriveSync({ status: 'uploading' });
 
+      let fileName = `${order.protocol}.pdf`;
+      let pdfBase64 = '';
       try {
-        const { fileName, pdfBase64 } = await downloadOrderPdf(
+        const generated = await downloadOrderPdf(
           sheetRef.current,
           order.protocol,
           { saveLocal }
         );
+        fileName = generated.fileName;
+        pdfBase64 = generated.pdfBase64;
+      } catch {
+        if (saveLocal) {
+          setPdfError(
+            'Não foi possível gerar o arquivo PDF. Use o botão "Imprimir OS" como alternativa.'
+          );
+          setIsDownloadingPdf(false);
+        }
+        setDriveSync({
+          status: 'error',
+          message: 'Falha ao gerar PDF da OS.',
+        });
+        return;
+      } finally {
+        if (saveLocal) setIsDownloadingPdf(false);
+      }
+
+      try {
         const uploaded = await uploadPdfToDrive({
           fileName,
           pdfBase64,
@@ -73,11 +94,6 @@ export function PrintableOrderView({
         });
         setDriveSync({ status: 'success', webViewLink: uploaded.webViewLink });
       } catch (err) {
-        if (saveLocal) {
-          setPdfError(
-            'Não foi possível gerar/enviar o arquivo PDF. Use o botão "Imprimir OS" como alternativa.'
-          );
-        }
         setDriveSync({
           status: 'error',
           message:
@@ -85,8 +101,6 @@ export function PrintableOrderView({
               ? err.message
               : 'Erro ao enviar PDF da OS para o Google Drive.',
         });
-      } finally {
-        if (saveLocal) setIsDownloadingPdf(false);
       }
     },
     [order.protocol, order.unit]
@@ -266,7 +280,7 @@ export function PrintableOrderView({
           <div className="print-doc-bar mt-3 pt-2.5 border-t border-[#cbd5e1] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <div
-                className="inline-flex items-center px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wider text-white mb-1"
+                className="print-front-badge inline-flex items-center px-2 py-0.5 rounded-full text-[9.5px] font-bold uppercase tracking-wider text-white mb-1"
                 style={{ backgroundColor: accentColor }}
               >
                 {isPredial
@@ -287,11 +301,11 @@ export function PrintableOrderView({
             >
               <QrCodeSvg
                 value={qrTargetUrl}
-                size={68}
+                size={64}
                 color={accentColor}
                 label={`QR Code ${order.protocol}`}
               />
-              <div className="text-left">
+              <div className="print-proto-info text-left">
                 <div className="print-proto-kicker text-[9px] font-bold uppercase tracking-wider text-[#475569]">
                   Cartão-Protocolo OS
                 </div>
@@ -301,7 +315,7 @@ export function PrintableOrderView({
                 >
                   {order.protocol}
                 </div>
-                <div className="text-[9.5px] text-[#475569] leading-tight mt-1">
+                <div className="print-proto-sub text-[9.5px] text-[#475569] leading-tight mt-1">
                   Aponte a câmera:
                   <br />
                   Servidor consulta status
@@ -501,7 +515,7 @@ export function PrintableOrderView({
             {order.description}
           </div>
           {order.accessNotes ? (
-            <div className="mt-2 text-[11.5px] text-[#334155]">
+            <div className="print-access-notes mt-2 text-[11.5px] text-[#334155]">
               <strong>Horários / Restrições de acesso:</strong> {order.accessNotes}
             </div>
           ) : null}
@@ -509,7 +523,7 @@ export function PrintableOrderView({
 
         {/* Section D: Field Execution Box (For Physical Printing) */}
         <section className="print-field-exec mt-4 border border-[#94a3b8] rounded p-3.5 bg-white">
-          <h3 className="print-section-title text-[12px] font-bold text-[#0F4C81] border-b border-[#cbd5e1] pb-1 mb-2">
+          <h3 className="print-section-title text-[12px] font-bold text-[#146C2E] border-b border-[#cbd5e1] pb-1 mb-2">
             04. Registro de Atendimento Técnico (Preenchimento em Campo)
           </h3>
 
@@ -557,31 +571,31 @@ export function PrintableOrderView({
         </section>
 
         {/* Detachable Unit Stub (Canhoto com mini-QR) */}
-        <div className="mt-4 pt-3 border-t-2 border-dashed border-[#cbd5e1]">
-          <div className="flex items-center justify-between gap-3 bg-[#f6f8f7] border border-[#cbd5e1] rounded-lg p-2.5">
-            <div className="flex items-center gap-2.5 min-w-0">
+        <div className="print-stub-wrap mt-4 pt-3 border-t-2 border-dashed border-[#cbd5e1]">
+          <div className="print-stub-box flex items-center justify-between gap-3 bg-[#f6f8f7] border border-[#cbd5e1] rounded-lg p-2.5">
+            <div className="print-stub-left flex items-center gap-2.5 min-w-0">
               <QrCodeSvg
                 value={qrTargetUrl}
-                size={48}
+                size={46}
                 color={accentColor}
                 label={`Mini QR ${order.protocol}`}
               />
               <div className="min-w-0">
                 <div
-                  className="text-[9.5px] font-bold uppercase tracking-wider"
+                  className="print-stub-kicker text-[9.5px] font-bold uppercase tracking-wider"
                   style={{ color: accentColor }}
                 >
                   Canhoto da Unidade · Comprovante de Protocolo
                 </div>
-                <div className="text-[11.5px] font-bold text-[#0f172a] truncate">
+                <div className="print-stub-title text-[11.5px] font-bold text-[#0f172a] truncate">
                   {order.protocol} · {order.unit} ({order.sectorLocation})
                 </div>
-                <div className="text-[10.5px] text-[#475569] truncate">
+                <div className="print-stub-desc text-[10.5px] text-[#475569] truncate">
                   {order.title}
                 </div>
               </div>
             </div>
-            <div className="hidden sm:block text-right text-[9.5px] text-[#64748b] shrink-0">
+            <div className="print-stub-hint hidden sm:block text-right text-[9.5px] text-[#64748b] shrink-0">
               Destaque e guarde na
               <br />
               prancheta da unidade

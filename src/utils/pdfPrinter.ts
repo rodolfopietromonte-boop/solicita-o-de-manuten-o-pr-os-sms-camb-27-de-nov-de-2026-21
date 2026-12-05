@@ -1,4 +1,5 @@
 import html2pdf from 'html2pdf.js';
+import { jsPDF } from 'jspdf';
 
 const ISOLATED_ORDER_CSS = `
   *, *::before, *::after {
@@ -11,8 +12,8 @@ const ISOLATED_ORDER_CSS = `
     background: #ffffff;
     color: #0f172a;
     font-family: Arial, Helvetica, sans-serif;
-    font-size: 11px;
-    line-height: 1.5;
+    font-size: 10.5px;
+    line-height: 1.4;
     letter-spacing: 0.01em;
     font-kerning: none;
     font-variant-ligatures: none;
@@ -24,7 +25,7 @@ const ISOLATED_ORDER_CSS = `
     margin: 0 auto;
     background: #ffffff;
     color: #0f172a;
-    padding: 18px 18px 16px;
+    padding: 12px 16px 10px;
   }
 
   #pdf-order-root .printable-sheet {
@@ -36,23 +37,13 @@ const ISOLATED_ORDER_CSS = `
     box-shadow: none;
   }
 
-  .print-header,
-  .print-meta-strip,
-  .print-section,
-  .print-field-exec,
-  .print-signatures,
-  .print-footer {
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-
   .no-print {
     display: none !important;
   }
 
   .print-header {
-    padding-bottom: 10px;
-    border-bottom: 2px solid #166534;
+    padding-bottom: 8px;
+    border-bottom: 2px solid #146c2e;
   }
 
   .print-official-banner {
@@ -62,7 +53,7 @@ const ISOLATED_ORDER_CSS = `
 
   .print-official-img {
     width: 100%;
-    max-width: 520px;
+    max-width: 440px;
     height: auto;
     display: block;
     margin: 0 auto;
@@ -72,35 +63,61 @@ const ISOLATED_ORDER_CSS = `
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 14px;
-    margin-top: 8px;
-    padding-top: 8px;
+    gap: 12px;
+    margin-top: 6px;
+    padding-top: 6px;
     border-top: 1px solid #cbd5e1;
   }
 
+  .print-doc-bar > div:first-child {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .print-front-badge {
+    display: inline-block;
+    padding: 3px 10px 8px;
+    border-radius: 6px;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 1.35;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #ffffff;
+    margin-bottom: 4px;
+  }
+
   .print-brand-name {
-    font-size: 14px;
+    font-size: 13.5px;
     font-weight: 700;
     color: #0f172a;
+    line-height: 1.2;
   }
 
   .print-brand-sub {
-    font-size: 10.5px;
+    font-size: 10px;
     color: #475569;
-    margin-top: 1px;
+    margin-top: 2px;
   }
 
   .print-proto-box {
-    text-align: right;
-    border: 1.5px solid #166534;
-    background: #f8fafc;
-    padding: 5px 12px;
-    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    text-align: left;
+    border: 1.5px solid #146c2e;
+    background: #f6f8f7;
+    padding: 6px 10px;
+    border-radius: 7px;
     flex-shrink: 0;
   }
 
+  .print-proto-info {
+    text-align: left;
+  }
+
   .print-proto-kicker {
-    font-size: 9px;
+    font-size: 8px;
     font-weight: 700;
     text-transform: uppercase;
     color: #475569;
@@ -109,43 +126,52 @@ const ISOLATED_ORDER_CSS = `
 
   .print-proto-num {
     font-family: 'IBM Plex Mono', monospace;
-    font-size: 14px;
-    font-weight: 700;
-    color: #14532d;
+    font-size: 13.5px;
+    font-weight: 800;
+    color: #146c2e;
+    line-height: 1.15;
     margin-top: 1px;
+  }
+
+  .print-proto-sub {
+    font-size: 8.5px;
+    line-height: 1.25;
+    color: #475569;
+    margin-top: 2px;
   }
 
   .print-meta-strip {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 7px 10px;
-    margin-top: 10px;
-    background: #f8fafc;
+    padding: 5px 10px;
+    margin-top: 8px;
+    background: #f6f8f7;
     border: 1px solid #cbd5e1;
     border-radius: 4px;
-    font-size: 10.5px;
+    font-size: 10px;
     color: #334155;
   }
 
   .print-section {
-    margin-top: 12px;
+    margin-top: 9px;
   }
 
   .print-section-title {
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 700;
-    color: #0f4c81;
+    line-height: 1.35;
+    color: #146c2e;
     border-bottom: 1px solid #cbd5e1;
-    padding-bottom: 3px;
-    margin-bottom: 7px;
+    padding-bottom: 5px;
+    margin-bottom: 5px;
   }
 
   .print-grid {
     display: flex;
     flex-wrap: wrap;
     justify-content: space-between;
-    row-gap: 7px;
+    row-gap: 5px;
     column-gap: 12px;
   }
 
@@ -162,7 +188,7 @@ const ISOLATED_ORDER_CSS = `
   }
 
   .print-kv-label {
-    font-size: 9.5px;
+    font-size: 8.5px;
     font-weight: 600;
     color: #64748b;
     text-transform: uppercase;
@@ -170,66 +196,72 @@ const ISOLATED_ORDER_CSS = `
   }
 
   .print-kv-val {
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 500;
     color: #0f172a;
     border-bottom: 1px solid #e2e8f0;
-    padding: 3px 0 4px;
-    line-height: 1.5;
+    padding: 2px 0 5px;
+    line-height: 1.35;
     overflow-wrap: anywhere;
     word-break: normal;
   }
 
   .print-desc-title {
     display: block;
-    margin: 0 0 6px;
-    font-size: 12px;
+    margin: 0 0 4px;
+    font-size: 11px;
     font-weight: 600;
-    line-height: 1.5;
+    line-height: 1.35;
     color: #0f172a;
   }
 
   .print-desc-box {
     display: block;
-    font-size: 11px;
-    line-height: 1.5;
+    font-size: 10.5px;
+    line-height: 1.4;
     color: #0f172a;
     border: 1px solid #cbd5e1;
     border-radius: 4px;
-    padding: 8px 10px;
+    padding: 6px 8px;
     background: #ffffff;
     white-space: pre-wrap;
     word-break: break-word;
   }
 
+  .print-access-notes {
+    margin-top: 4px;
+    font-size: 10px;
+    color: #334155;
+  }
+
   .print-field-exec {
-    margin-top: 12px;
+    margin-top: 9px;
     border: 1px solid #94a3b8;
-    border-radius: 4px;
-    padding: 10px 12px;
+    border-radius: 5px;
+    padding: 8px 10px;
     background: #ffffff;
   }
 
   .print-exec-line {
     border-bottom: 1px solid #cbd5e1;
-    height: 20px;
-    margin-top: 4px;
+    height: 16px;
+    margin-top: 3px;
   }
 
   .print-checklist {
     display: flex;
     flex-wrap: wrap;
-    gap: 16px;
-    margin-top: 8px;
-    font-size: 10.5px;
+    gap: 14px;
+    margin-top: 6px;
+    font-size: 10px;
     color: #334155;
   }
 
   .print-signatures {
     display: flex;
     justify-content: space-between;
-    gap: 28px;
-    margin-top: 18px;
+    gap: 24px;
+    margin-top: 12px;
   }
 
   .print-sig-col {
@@ -239,46 +271,142 @@ const ISOLATED_ORDER_CSS = `
 
   .print-sig-line {
     border-bottom: 1px solid #475569;
-    height: 24px;
+    height: 18px;
   }
 
   .print-sig-label {
-    font-size: 10px;
+    font-size: 9.5px;
     font-weight: 600;
     color: #334155;
-    margin-top: 4px;
+    margin-top: 3px;
+  }
+
+  .print-stub-wrap {
+    margin-top: 9px;
+    padding-top: 7px;
+    border-top: 1.5px dashed #94a3b8;
+  }
+
+  .print-stub-box {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: #f6f8f7;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    padding: 6px 10px;
+  }
+
+  .print-stub-left {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .print-stub-kicker {
+    font-size: 8.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #146c2e;
+  }
+
+  .print-stub-title {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: #0f172a;
+    margin-top: 2px;
+    line-height: 1.35;
+    word-break: break-word;
+  }
+
+  .print-stub-desc {
+    font-size: 9.5px;
+    color: #475569;
+    margin-top: 2px;
+    line-height: 1.35;
+    word-break: break-word;
+  }
+
+  .print-stub-hint {
+    font-size: 8.5px;
+    color: #64748b;
+    text-align: right;
+    flex-shrink: 0;
+    line-height: 1.25;
   }
 
   .print-footer {
-    margin-top: 10px;
-    padding-top: 6px;
+    margin-top: 8px;
+    padding-top: 5px;
     border-top: 1px solid #475569;
     text-align: center;
-    font-size: 9.5px;
+    font-size: 9px;
     color: #334155;
-    line-height: 1.4;
+    line-height: 1.35;
   }
 `;
 
-async function inlineImages(root: ParentNode): Promise<void> {
+async function inlineImages(root: ParentNode, liveRoot: ParentNode): Promise<void> {
   const imgs = Array.from(root.querySelectorAll('img'));
+  const liveImgs = Array.from(liveRoot.querySelectorAll('img'));
+
   await Promise.all(
-    imgs.map(async (img) => {
+    imgs.map(async (img, idx) => {
+      const liveImg = liveImgs[idx];
+      if (liveImg && liveImg.complete && liveImg.naturalWidth > 0) {
+        try {
+          const c = document.createElement('canvas');
+          c.width = liveImg.naturalWidth;
+          c.height = liveImg.naturalHeight;
+          const ctx = c.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(liveImg, 0, 0);
+            const pngUrl = c.toDataURL('image/png');
+            img.setAttribute('src', pngUrl);
+          }
+        } catch {
+          // Fallback to fetch below
+        }
+      }
+
       const src = img.getAttribute('src');
-      if (!src || src.startsWith('data:')) return;
+      if (src && !src.startsWith('data:')) {
+        try {
+          const res = await fetch(src);
+          if (res.ok) {
+            const blob = await res.blob();
+            const dataUrl = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onloadend = () => resolve(String(reader.result || ''));
+              reader.onerror = () => reject(new Error('read failed'));
+              reader.readAsDataURL(blob);
+            });
+            if (dataUrl) img.setAttribute('src', dataUrl);
+          }
+        } catch {
+          // Keep original src if fetch fails
+        }
+      }
+
+      if (img.classList.contains('print-official-img') && liveImg?.naturalWidth) {
+        const targetW = 440;
+        const targetH = Math.round(targetW * (liveImg.naturalHeight / liveImg.naturalWidth));
+        img.setAttribute('width', String(targetW));
+        img.setAttribute('height', String(targetH));
+        img.style.width = `${targetW}px`;
+        img.style.height = `${targetH}px`;
+      }
+
       try {
-        const res = await fetch(src);
-        if (!res.ok) return;
-        const blob = await res.blob();
-        const dataUrl = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onloadend = () => resolve(String(reader.result || ''));
-          reader.onerror = () => reject(new Error('read failed'));
-          reader.readAsDataURL(blob);
-        });
-        if (dataUrl) img.setAttribute('src', dataUrl);
+        if (typeof img.decode === 'function') {
+          await img.decode();
+        }
       } catch {
-        // Keep original src if fetch fails
+        // Ignore decode errors
       }
     })
   );
@@ -325,37 +453,27 @@ export async function downloadOrderPdf(
   wrapper.id = 'pdf-order-root';
 
   const clone = sheetElement.cloneNode(true) as HTMLElement;
+  await inlineImages(clone, sheetElement);
   rasterizeSvgs(clone);
-  await inlineImages(clone);
   wrapper.appendChild(clone);
   host.appendChild(wrapper);
   document.body.appendChild(host);
+  await new Promise((resolve) => setTimeout(resolve, 60));
 
   const fileName = `${protocol}.pdf`;
 
   try {
-    const pdfOptions = {
-      margin: [6, 6, 6, 6] as [number, number, number, number],
+    const canvasOptions = {
+      margin: [0, 0, 0, 0] as [number, number, number, number],
       filename: fileName,
-      image: { type: 'jpeg' as const, quality: 0.92 },
-      pagebreak: {
-        mode: ['css', 'legacy'],
-        avoid: [
-          '.print-header',
-          '.print-meta-strip',
-          '.print-section',
-          '.print-field-exec',
-          '.print-signatures',
-          '.print-footer',
-        ],
-      },
       html2canvas: {
-        scale: 1.5,
+        scale: 2,
         useCORS: true,
         backgroundColor: '#ffffff',
         logging: false,
-        width: 744,
-        windowWidth: 744,
+        scrollX: 0,
+        scrollY: 0,
+        windowWidth: 900,
         onclone: (clonedDoc: Document) => {
           clonedDoc
             .querySelectorAll('style, link[rel="stylesheet"]')
@@ -365,19 +483,37 @@ export async function downloadOrderPdf(
           clonedDoc.head.appendChild(style);
         },
       },
-      jsPDF: {
-        unit: 'mm' as const,
-        format: 'a4' as const,
-        orientation: 'portrait' as const,
-      },
     };
 
     const worker = html2pdf()
-      .set(pdfOptions as never)
+      .set(canvasOptions as never)
       .from(wrapper)
-      .toPdf();
+      .toCanvas();
 
-    const pdf = await worker.get('pdf');
+    const canvas: HTMLCanvasElement = await worker.get('canvas');
+    const imgData = canvas.toDataURL('image/jpeg', 0.94);
+
+    // Strictly fit onto 1 single A4 portrait page (210mm x 297mm)
+    const pdf = new jsPDF({
+      unit: 'mm',
+      format: 'a4',
+      orientation: 'portrait',
+    });
+
+    const pageWidth = 210;
+    const pageHeight = 297;
+    const marginX = 6;
+    const marginY = 6;
+    const maxW = pageWidth - marginX * 2;
+    const maxH = pageHeight - marginY * 2;
+
+    const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
+    const drawW = canvas.width * ratio;
+    const drawH = canvas.height * ratio;
+    const xOffset = (pageWidth - drawW) / 2;
+
+    pdf.addImage(imgData, 'JPEG', xOffset, marginY, drawW, drawH);
+
     const dataUri = String(pdf.output('datauristring') || '');
     const commaIdx = dataUri.indexOf(',');
     const pdfBase64 = commaIdx >= 0 ? dataUri.slice(commaIdx + 1) : '';
