@@ -1,12 +1,12 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #f6f8fa;
+  --bg-canvas: #f4f7f5;
   --surface-card: #ffffff;
   --border-hairline: #e2e8f0;
   --ink-primary: #0f172a;
   --ink-secondary: #475569;
-  --accent-cobalt: #0f4c81;
+  --accent-cobalt: #146c2e;
   --accent-teal: #0d9488;
 }
 

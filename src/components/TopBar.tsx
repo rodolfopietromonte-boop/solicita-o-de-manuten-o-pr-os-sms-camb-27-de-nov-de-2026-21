@@ -1,4 +1,13 @@
-import { Lock, ShieldCheck } from 'lucide-react';
+import {
+  BarChart3,
+  FilePlus2,
+  FileText,
+  Lock,
+  Printer,
+  Search,
+  ShieldCheck,
+  Wrench,
+} from 'lucide-react';
 import cabecalhoCambe from '../assets/cabecalho-cambe.png';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -21,11 +30,30 @@ export function TopBar({
 }: TopBarProps) {
   const { staffProfile } = useAuth();
 
+  const navBtnClass = (active: boolean) =>
+    `inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-[13px] transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+      active
+        ? 'bg-white text-[#146C2E] font-semibold shadow-xs ring-1 ring-slate-200/80'
+        : 'text-slate-600 hover:text-slate-900 hover:bg-white/60 font-medium'
+    }`;
+
   return (
-    <div className="no-print print:hidden bg-white border-b border-slate-200">
-      {/* Official Institutional Header */}
-      <div className="border-b border-slate-200 bg-white">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-3 flex items-center justify-center">
+    <div className="no-print print:hidden bg-white border-b border-slate-200/90 shadow-2xs">
+      {/* Top Civic Gov Bar */}
+      <div className="bg-[#0f4f22] text-white">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-1.5 flex items-center justify-between gap-3 text-[11px] sm:text-xs">
+          <span className="font-semibold tracking-wide truncate">
+            PREFEITURA DE CAMBÉ · SECRETARIA MUNICIPAL DE SAÚDE PÚBLICA
+          </span>
+          <span className="hidden sm:inline-block text-emerald-100/90 font-medium whitespace-nowrap">
+            Divisão de Almoxarifado e Manutenção
+          </span>
+        </div>
+      </div>
+
+      {/* Official Institutional Crest */}
+      <div className="border-b border-slate-100 bg-white">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-center">
           <a
             href="#top"
             onClick={(e) => {
@@ -38,58 +66,44 @@ export function TopBar({
             <img
               src={cabecalhoCambe}
               alt="Prefeitura Municipal de Cambé - Secretaria Municipal de Saúde Pública"
-              className="w-full max-w-[540px] h-auto object-contain mx-auto block"
+              className="w-full max-w-[460px] h-auto object-contain mx-auto block"
             />
           </a>
         </div>
       </div>
 
       {/* Sticky Workspace Navigation */}
-      <header className="bg-white/95 backdrop-blur-xs sticky top-0 z-30">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-13 flex items-center justify-between gap-4">
-          <span className="hidden lg:inline-block text-xs font-semibold text-slate-600 whitespace-nowrap shrink-0">
-            Divisão de Almoxarifado e Manutenção
-          </span>
-
+      <header className="bg-white/95 backdrop-blur-sm sticky top-0 z-30">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
           <nav
             aria-label="Navegação principal"
-            className="flex items-center gap-5 text-sm font-medium overflow-x-auto"
+            className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl overflow-x-auto max-w-full"
           >
             <button
               type="button"
               onClick={() => onSelectTab('request')}
-              className={`py-3.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'request'
-                  ? 'border-[#0F4C81] text-[#0F4C81] font-semibold'
-                  : 'border-transparent text-slate-600 hover:text-slate-900'
-              }`}
+              className={navBtnClass(activeTab === 'request')}
             >
-              Nova Solicitação
+              <FilePlus2 className="w-3.5 h-3.5" />
+              <span>Nova Solicitação</span>
             </button>
 
             <button
               type="button"
               onClick={() => onSelectTab('status')}
-              className={`py-3.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'status'
-                  ? 'border-[#0F4C81] text-[#0F4C81] font-semibold'
-                  : 'border-transparent text-slate-600 hover:text-slate-900'
-              }`}
+              className={navBtnClass(activeTab === 'status')}
             >
-              Consultar Status ({totalOrders})
+              <Search className="w-3.5 h-3.5" />
+              <span>Consultar Status ({totalOrders})</span>
             </button>
 
             <button
               type="button"
               onClick={() => onSelectTab('update')}
-              className={`inline-flex items-center gap-1.5 py-3.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeTab === 'update'
-                  ? 'border-[#0F4C81] text-[#0F4C81] font-semibold'
-                  : 'border-transparent text-slate-600 hover:text-slate-900'
-              }`}
+              className={navBtnClass(activeTab === 'update')}
             >
               {staffProfile?.authorized ? (
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-700" />
+                <ShieldCheck className="w-3.5 h-3.5 text-[#146C2E]" />
               ) : (
                 <Lock className="w-3.5 h-3.5 text-slate-500" />
               )}
@@ -100,13 +114,10 @@ export function TopBar({
               <button
                 type="button"
                 onClick={() => onSelectTab('dashboard')}
-                className={`py-3.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  activeTab === 'dashboard'
-                    ? 'border-[#0F4C81] text-[#0F4C81] font-semibold'
-                    : 'border-transparent text-slate-600 hover:text-slate-900'
-                }`}
+                className={navBtnClass(activeTab === 'dashboard')}
               >
-                Dashboard / Métricas
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span>Dashboard / Métricas</span>
               </button>
             ) : null}
 
@@ -114,13 +125,10 @@ export function TopBar({
               <button
                 type="button"
                 onClick={() => onSelectTab('ci')}
-                className={`py-3.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  activeTab === 'ci'
-                    ? 'border-[#0F4C81] text-[#0F4C81] font-semibold'
-                    : 'border-transparent text-slate-600 hover:text-slate-900'
-                }`}
+                className={navBtnClass(activeTab === 'ci')}
               >
-                Projeto C.I.
+                <FileText className="w-3.5 h-3.5" />
+                <span>Projeto C.I.</span>
               </button>
             ) : null}
 
@@ -128,33 +136,32 @@ export function TopBar({
               <button
                 type="button"
                 onClick={() => onSelectTab('print')}
-                className={`py-3.5 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                  activeTab === 'print'
-                    ? 'border-[#0F4C81] text-[#0F4C81] font-semibold'
-                    : 'border-transparent text-slate-600 hover:text-slate-900'
-                }`}
+                className={navBtnClass(activeTab === 'print')}
               >
-                Versão para Impressão
+                <Printer className="w-3.5 h-3.5" />
+                <span>Impressão</span>
               </button>
             ) : null}
           </nav>
 
-          <div className="hidden sm:flex items-center shrink-0">
+          <div className="hidden md:flex items-center shrink-0">
             {activeTab === 'print' && onPrintCurrent ? (
               <button
                 type="button"
                 onClick={onPrintCurrent}
-                className="px-4 py-1.5 text-xs font-semibold text-white bg-[#0F4C81] rounded-md hover:bg-[#0c3c66] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#146C2E] rounded-lg hover:bg-[#0f5423] transition-colors whitespace-nowrap shrink-0 shadow-xs cursor-pointer"
               >
-                Imprimir Ordem
+                <Printer className="w-3.5 h-3.5" />
+                <span>Imprimir Ordem</span>
               </button>
             ) : (
               <button
                 type="button"
                 onClick={() => onSelectTab('request')}
-                className="px-4 py-1.5 text-xs font-semibold text-white bg-[#0F4C81] rounded-md hover:bg-[#0c3c66] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#146C2E] rounded-lg hover:bg-[#0f5423] transition-colors whitespace-nowrap shrink-0 shadow-xs cursor-pointer"
               >
-                Abrir Nova OS
+                <Wrench className="w-3.5 h-3.5" />
+                <span>Abrir Nova OS</span>
               </button>
             )}
           </div>
