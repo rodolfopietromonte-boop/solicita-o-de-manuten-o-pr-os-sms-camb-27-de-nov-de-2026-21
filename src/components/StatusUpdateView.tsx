@@ -377,7 +377,17 @@ export function StatusUpdateView({
         }
       );
 
-      const json = (await res.json()) as { error?: string; deleted?: boolean };
+      const responseText = await res.text();
+      let json: { error?: string; deleted?: boolean } = {};
+      try {
+        json = JSON.parse(responseText) as { error?: string; deleted?: boolean };
+      } catch {
+        throw new Error(
+          res.ok
+            ? 'Resposta inválida do servidor.'
+            : `Erro ${res.status} ao excluir a Ordem de Serviço.`
+        );
+      }
       if (!res.ok) {
         throw new Error(json.error || 'Falha ao excluir a Ordem de Serviço.');
       }
