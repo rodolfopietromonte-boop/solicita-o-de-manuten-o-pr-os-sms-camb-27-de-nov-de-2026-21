@@ -76,6 +76,16 @@ export default function App() {
     }
   };
 
+  const handleOrderDeleted = (protocol: string) => {
+    setOrders((prev) => prev.filter((o) => o.protocol !== protocol));
+    if (printableOrder?.protocol === protocol) {
+      setPrintableOrder(null);
+    }
+    if (focusedStatusProtocol === protocol) {
+      setFocusedStatusProtocol(null);
+    }
+  };
+
   const handleGoToStatus = (protocol?: string) => {
     if (protocol) setFocusedStatusProtocol(protocol);
     setActiveTab('status');
@@ -133,6 +143,7 @@ export default function App() {
             onRefresh={() => void fetchOrders()}
             onOpenPrint={handleOpenPrintForOrder}
             onOrderUpdated={handleOrderUpdated}
+            onOrderDeleted={handleOrderDeleted}
           />
         ) : null}
 

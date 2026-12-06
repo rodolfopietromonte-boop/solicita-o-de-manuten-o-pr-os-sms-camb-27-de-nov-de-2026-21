@@ -656,6 +656,38 @@ async function startServer() {
     }
   );
 
+  app.delete(
+    '/api/orders/:protocol',
+    requireAuthorizedStaff,
+    (req: AuthenticatedStaffRequest, res) => {
+      const protocol = cleanStr(req.params.protocol, 40).toUpperCase();
+      const reason = cleanStr(req.body?.reason, 500);
+
+      if (reason.length < 5) {
+        res.status(400).json({
+          error: 'Informe o motivo da exclusão (mínimo 5 caracteres).',
+        });
+        return;
+      }
+
+      const orders = readOrders();
+      const idx = orders.findIndex((o) => o.protocol === protocol);
+      if (idx === -1) {
+        res.status(404).json({ error: 'Ordem de Serviço não encontrada.' });
+        return;
+      }
+
+      const next = orders.filter((o) => o.protocol !== protocol);
+      writeOrders(next);
+      res.json({
+        deleted: true,
+        protocol,
+        reason,
+        deletedBy: req.staffUser?.email || 'staff',
+      });
+    }
+  );
+
   app.get(
     '/api/cis',
     requireAuthorizedStaff,

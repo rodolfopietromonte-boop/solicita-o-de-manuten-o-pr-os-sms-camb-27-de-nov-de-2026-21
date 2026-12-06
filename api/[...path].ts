@@ -200,7 +200,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const staffProfile = await authorize(req);
-    if (path.startsWith('/admin/') || path.endsWith('/progress') || path === '/cis' || path.startsWith('/cis/')) {
+    if (
+      path.startsWith('/admin/') ||
+      path.endsWith('/progress') ||
+      (req.method === 'DELETE' && path.startsWith('/orders/')) ||
+      path === '/cis' ||
+      path.startsWith('/cis/')
+    ) {
       if (!staffProfile) return res.status(401).json({ error: 'Sessão inválida ou conta sem autorização para a equipe de manutenção.' });
       if (path === '/cis' && req.method === 'GET') {
         const cis = await listCis();
@@ -284,6 +290,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const { error: updateError } = await db.from('maintenance_orders').update({ payload: order }).eq('protocol', protocol);
         if (updateError) throw updateError;
         return res.json({ order });
+      }
+      const removeOrder = path.match(/^\/orders\/([^/]+)$/);
+      if (removeOrder && req.method === 'DELETE') {
+        const protocol = decodeURIComponent(removeOrder[1]).toUpperCase();
+        const reason = clean(req.body?.reason, 500);
+        if (reason.length < 5) {
+          return res.status(400).json({ error: 'Informe o motivo da exclusão (mínimo 5 caracteres).' });
+        }
+        const { data, error } = await db.from('maintenance_orders').select('protocol').eq('protocol', protocol).maybeSingle();
+        if (error) throw error;
+        if (!data) return res.status(404).json({ error: 'Ordem de Serviço não encontrada.' });
+        const { error: delError } = await db.from('maintenance_orders').delete().eq('protocol', protocol);
+        if (delError) throw delError;
+        return res.json({ deleted: true, protocol, reason, deletedBy: staffProfile.email });
       }
     }
     return res.status(404).json({ error: 'Rota não encontrada.' });

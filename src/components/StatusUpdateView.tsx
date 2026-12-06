@@ -39,6 +39,7 @@ interface StatusUpdateViewProps {
   onRefresh: () => void;
   onOpenPrint: (order: MaintenanceOrder) => void;
   onOrderUpdated: (updated: MaintenanceOrder) => void;
+  onOrderDeleted?: (protocol: string) => void;
 }
 
 const STATUS_TEXT_STYLE: Record<OrderStatus, string> = {
@@ -105,6 +106,7 @@ export function StatusUpdateView({
   onRefresh,
   onOpenPrint,
   onOrderUpdated,
+  onOrderDeleted,
 }: StatusUpdateViewProps) {
   const {
     user,
@@ -143,6 +145,12 @@ export function StatusUpdateView({
   const [isUpdating, setIsUpdating] = useState(false);
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
   const [updateErr, setUpdateErr] = useState<string | null>(null);
+
+  // Delete OS with mandatory reason
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleteReason, setDeleteReason] = useState('');
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteErr, setDeleteErr] = useState<string | null>(null);
 
   // Master staff management
   const [staffList, setStaffList] = useState<StaffEntry[]>([]);
@@ -336,6 +344,60 @@ export function StatusUpdateView({
       );
     } finally {
       setIsUpdating(false);
+    }
+  };
+
+  const handleDeleteOrder = async () => {
+    if (!selectedOrder || !staffProfile?.authorized) return;
+    const trimmedReason = deleteReason.trim();
+    if (trimmedReason.length < 5) {
+      setDeleteErr('Informe o motivo da exclusão (mínimo 5 caracteres).');
+      return;
+    }
+
+    setIsDeleting(true);
+    setDeleteErr(null);
+
+    try {
+      const token = await getIdToken();
+      if (!token) {
+        setDeleteErr('Sessão expirada. Faça login novamente.');
+        return;
+      }
+
+      const res = await fetch(
+        `/api/orders/${encodeURIComponent(selectedOrder.protocol)}`,
+        {
+          method: 'DELETE',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ reason: trimmedReason }),
+        }
+      );
+
+      const json = (await res.json()) as { error?: string; deleted?: boolean };
+      if (!res.ok) {
+        throw new Error(json.error || 'Falha ao excluir a Ordem de Serviço.');
+      }
+
+      const deletedProtocol = selectedOrder.protocol;
+      setConfirmDeleteOpen(false);
+      setDeleteReason('');
+      setSelectedProtocol(null);
+      if (onOrderDeleted) {
+        onOrderDeleted(deletedProtocol);
+      } else {
+        onRefresh();
+      }
+      setUpdateMsg(`OS ${deletedProtocol} excluída. Motivo: ${trimmedReason}`);
+    } catch (err) {
+      setDeleteErr(
+        err instanceof Error ? err.message : 'Erro ao excluir Ordem de Serviço.'
+      );
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -956,6 +1018,76 @@ export function StatusUpdateView({
                   {isUpdating ? 'Salvando atualização...' : 'Salvar Atualização de Status'}
                 </button>
               </form>
+
+              {/* Delete OS (Restricted Area, Mandatory Reason) */}
+              <div className="pt-3 border-t border-slate-200 space-y-2.5">
+                {!confirmDeleteOpen ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmDeleteOpen(true);
+                      setDeleteErr(null);
+                    }}
+                    className="w-full min-h-[38px] px-3 py-2 text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-md hover:bg-red-100 transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Excluir OS</span>
+                  </button>
+                ) : (
+                  <div className="p-3 rounded-md bg-red-50 border border-red-200 space-y-2.5">
+                    <div className="text-xs font-bold text-red-900 flex items-center gap-1.5">
+                      <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                      <span>Confirmar exclusão de {selectedOrder.protocol}</span>
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="delete-os-reason"
+                        className="block text-[11px] font-semibold text-red-900 mb-1"
+                      >
+                        Motivo da exclusão * (obrigatório)
+                      </label>
+                      <textarea
+                        id="delete-os-reason"
+                        rows={2}
+                        value={deleteReason}
+                        onChange={(e) => {
+                          setDeleteReason(e.target.value);
+                          setDeleteErr(null);
+                        }}
+                        placeholder="Ex.: Chamado aberto em duplicidade ou erro de preenchimento..."
+                        className="w-full text-xs text-slate-900 bg-white border border-red-300 rounded-md px-2.5 py-2 resize-y"
+                      />
+                    </div>
+                    {deleteErr ? (
+                      <div className="text-[11px] font-medium text-red-800">
+                        {deleteErr}
+                      </div>
+                    ) : null}
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={isDeleting || deleteReason.trim().length < 5}
+                        onClick={() => void handleDeleteOrder()}
+                        className="flex-1 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-white bg-red-700 rounded-md hover:bg-red-800 disabled:opacity-50 transition-colors cursor-pointer"
+                      >
+                        {isDeleting ? 'Excluindo...' : 'Confirmar Exclusão'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isDeleting}
+                        onClick={() => {
+                          setConfirmDeleteOpen(false);
+                          setDeleteReason('');
+                          setDeleteErr(null);
+                        }}
+                        className="min-h-[36px] px-3 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
 
               <div className="pt-3 border-t border-slate-200">
                 <h3 className="text-xs font-bold text-slate-800 mb-2.5 flex items-center gap-1.5">
