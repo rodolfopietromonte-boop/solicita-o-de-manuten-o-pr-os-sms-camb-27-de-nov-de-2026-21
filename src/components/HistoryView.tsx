@@ -1,16 +1,17 @@
 import React, { useState } from 'react';
-import { Copy, FileDown, RefreshCw, Search, Trash2 } from 'lucide-react';
+import { Check, Copy, FileDown, RefreshCw, Save, Search, Trash2 } from 'lucide-react';
 import { SavedCIHistoryItem } from '../types/ci';
 
 interface HistoryViewProps {
   history: SavedCIHistoryItem[];
   isLoading?: boolean;
   historyError?: string | null;
+  ecigaStatus?: Record<string, 'saving' | 'saved' | 'error'>;
   onRefresh?: () => void;
   onClearAll?: () => void;
   onLoadItem: (item: SavedCIHistoryItem, asNewIncrement?: boolean) => void;
   onDownloadItem: (item: SavedCIHistoryItem) => void;
-  onUpdateEciga: (id: string, value: string) => void;
+  onUpdateEciga: (id: string, value: string, immediate?: boolean) => void;
   onDeleteItem: (id: string) => void;
   onStartNew: () => void;
 }
@@ -19,6 +20,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   history,
   isLoading = false,
   historyError = null,
+  ecigaStatus = {},
   onRefresh,
   onClearAll,
   onLoadItem,
@@ -137,14 +139,47 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
                       {item.data.numeroCI}
                     </td>
                     <td className="py-3 px-4">
-                      <input
-                        type="text"
-                        aria-label={`ID ECIGA da C.I. ${item.data.numeroCI}`}
-                        placeholder="Informar ID ECIGA"
-                        value={item.data.idEciga || ''}
-                        onChange={(event) => onUpdateEciga(item.id, event.target.value)}
-                        className="w-36 rounded-md border border-slate-300 px-2 py-1.5 text-xs focus:border-[#146C2E] focus:outline-none"
-                      />
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          aria-label={`ID ECIGA da C.I. ${item.data.numeroCI}`}
+                          placeholder="Informar ID ECIGA"
+                          value={item.data.idEciga || ''}
+                          onChange={(event) => onUpdateEciga(item.id, event.target.value, false)}
+                          onBlur={(event) => onUpdateEciga(item.id, event.target.value, true)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter') {
+                              event.preventDefault();
+                              onUpdateEciga(item.id, event.currentTarget.value, true);
+                            }
+                          }}
+                          className="w-32 rounded-md border border-slate-300 px-2 py-1.5 text-xs focus:border-[#146C2E] focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => onUpdateEciga(item.id, item.data.idEciga || '', true)}
+                          title="Salvar ID ECIGA"
+                          className="inline-flex items-center gap-1 rounded-md border border-[#146C2E]/30 bg-[#146C2E]/10 px-2 py-1.5 text-[11px] font-semibold text-[#146C2E] hover:bg-[#146C2E]/20 cursor-pointer shrink-0"
+                        >
+                          {ecigaStatus[item.id] === 'saved' ? (
+                            <Check className="w-3.5 h-3.5" />
+                          ) : (
+                            <Save className="w-3.5 h-3.5" />
+                          )}
+                          <span>
+                            {ecigaStatus[item.id] === 'saving'
+                              ? '...'
+                              : ecigaStatus[item.id] === 'saved'
+                              ? 'Salvo'
+                              : 'Salvar'}
+                          </span>
+                        </button>
+                      </div>
+                      {ecigaStatus[item.id] === 'error' ? (
+                        <div className="text-[10px] text-red-600 mt-1 font-medium">
+                          Erro ao salvar
+                        </div>
+                      ) : null}
                     </td>
                     <td className="py-3 px-4 text-slate-800 font-medium">{item.data.proprioPublico || '-'}</td>
                     <td className="py-3 px-4 text-slate-600 max-w-xs truncate">

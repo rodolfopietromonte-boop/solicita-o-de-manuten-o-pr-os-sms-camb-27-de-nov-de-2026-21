@@ -94,11 +94,11 @@ async function patchCi(id: string, patch: { idEciga?: string; data?: Record<stri
   }
   const updated = { ...current, savedBy: patch.savedBy || current.savedBy, data: nextData };
 
-  const primary = await db!.from('maintenance_cis').update({ payload: updated }).eq('id', id);
-  if (!primary.error) return updated;
-  if (!isMissingTableError(primary.error)) throw primary.error;
+  const primary = await db!.from('maintenance_cis').update({ payload: updated }).eq('id', id).select('id');
+  if (!primary.error && Array.isArray(primary.data) && primary.data.length > 0) return updated;
+  if (primary.error && !isMissingTableError(primary.error)) throw primary.error;
 
-  const fb = await db!.from('maintenance_orders').update({ payload: updated }).eq('protocol', `${CI_PREFIX}${id}`);
+  const fb = await db!.from('maintenance_orders').update({ payload: updated }).eq('protocol', `${CI_PREFIX}${id}`).select('protocol');
   if (fb.error) throw fb.error;
   return updated;
 }

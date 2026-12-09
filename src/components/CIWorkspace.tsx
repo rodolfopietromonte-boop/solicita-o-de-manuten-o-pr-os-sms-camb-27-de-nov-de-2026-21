@@ -64,6 +64,8 @@ export function CIWorkspace() {
     return createDefaultCIData(lastNumber ? incrementCINumber(lastNumber) : '589/2026');
   });
 
+  const [ecigaStatus, setEcigaStatus] = useState<Record<string, 'saving' | 'saved' | 'error'>>({});
+
   const ecigaTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
 
   useEffect(() => {
@@ -189,20 +191,17 @@ export function CIWorkspace() {
     }
   };
 
-  const handleUpdateEciga = (id: string, value: string) => {
-    setHistory((previous) =>
-      previous.map((item) =>
-        item.id === id ? { ...item, data: { ...item.data, idEciga: value } } : item
-      )
-    );
-    if (ecigaTimersRef.current[id]) {
-      clearTimeout(ecigaTimersRef.current[id]);
-    }
-    ecigaTimersRef.current[id] = setTimeout(async () => {
+  const persistEcigaToServer = useCallback(
+    async (id: string, value: string) => {
+      setEcigaStatus((prev) => ({ ...prev, [id]: 'saving' }));
       try {
         const token = await getIdToken();
-        if (!token) return;
-        await fetch(`/api/cis/${encodeURIComponent(id)}`, {
+        if (!token) {
+          setEcigaStatus((prev) => ({ ...prev, [id]: 'error' }));
+          setHistoryError('Sessão expirada. Faça login novamente para salvar o ID ECIGA.');
+          return;
+        }
+        const res = await fetch(`/api/cis/${encodeURIComponent(id)}`, {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
@@ -210,10 +209,59 @@ export function CIWorkspace() {
           },
           body: JSON.stringify({ idEciga: value }),
         });
+        const json = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          item?: SavedCIHistoryItem;
+        };
+        if (!res.ok) {
+          setEcigaStatus((prev) => ({ ...prev, [id]: 'error' }));
+          setHistoryError(json.error || 'Não foi possível salvar o ID ECIGA.');
+          return;
+        }
+        if (json.item) {
+          setHistory((previous) => {
+            const next = previous.map((item) => (item.id === id ? json.item! : item));
+            try {
+              localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(next));
+            } catch {
+              // ignore
+            }
+            return next;
+          });
+        }
+        setHistoryError(null);
+        setEcigaStatus((prev) => ({ ...prev, [id]: 'saved' }));
       } catch {
-        // Keep optimistic state on transient failure
+        setEcigaStatus((prev) => ({ ...prev, [id]: 'error' }));
+        setHistoryError('Falha de comunicação ao salvar o ID ECIGA.');
       }
-    }, 500);
+    },
+    [getIdToken]
+  );
+
+  const handleUpdateEciga = (id: string, value: string, immediate = false) => {
+    setHistory((previous) => {
+      const next = previous.map((item) =>
+        item.id === id ? { ...item, data: { ...item.data, idEciga: value } } : item
+      );
+      try {
+        localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    });
+    if (ecigaTimersRef.current[id]) {
+      clearTimeout(ecigaTimersRef.current[id]);
+    }
+    if (immediate) {
+      void persistEcigaToServer(id, value);
+      return;
+    }
+    setEcigaStatus((prev) => ({ ...prev, [id]: 'saving' }));
+    ecigaTimersRef.current[id] = setTimeout(() => {
+      void persistEcigaToServer(id, value);
+    }, 450);
   };
 
   const handleDeleteHistory = async (id: string) => {
@@ -407,7 +455,7 @@ export function CIWorkspace() {
         </>
       ) : null}
       {activeTab === 'units' ? <div className="no-print"><UnitsManager units={units} onAddUnit={saveUnit} onDeleteUnit={(id) => setUnits((previous) => previous.filter((unit) => unit.id !== id))} onUseUnit={(unit) => { setCiData((previous) => ({ ...previous, proprioPublico: unit.name, enderecoCompleto: unit.address, responsavel: unit.defaultResponsible || previous.responsavel })); setActiveTab('editor'); }}/></div> : null}
-      {activeTab === 'history' ? <div className="no-print"><HistoryView history={history} isLoading={isLoadingHistory} historyError={historyError} onRefresh={() => void fetchHistory()} onClearAll={() => void handleClearAllHistory()} onLoadItem={loadHistory} onDownloadItem={(item) => void handleDownload(item.data)} onUpdateEciga={handleUpdateEciga} onDeleteItem={(id) => void handleDeleteHistory(id)} onStartNew={() => setActiveTab('editor')}/></div> : null}
+      {activeTab === 'history' ? <div className="no-print"><HistoryView history={history} isLoading={isLoadingHistory} historyError={historyError} ecigaStatus={ecigaStatus} onRefresh={() => void fetchHistory()} onClearAll={() => void handleClearAllHistory()} onLoadItem={loadHistory} onDownloadItem={(item) => void handleDownload(item.data)} onUpdateEciga={handleUpdateEciga} onDeleteItem={(id) => void handleDeleteHistory(id)} onStartNew={() => setActiveTab('editor')}/></div> : null}
     </div>
   );
 }
