@@ -209,13 +209,18 @@ export function CIWorkspace() {
           },
           body: JSON.stringify({ idEciga: value }),
         });
-        const json = (await res.json().catch(() => ({}))) as {
-          error?: string;
-          item?: SavedCIHistoryItem;
-        };
+        const rawText = await res.text();
+        let json: { error?: string; item?: SavedCIHistoryItem } = {};
+        try {
+          json = JSON.parse(rawText) as { error?: string; item?: SavedCIHistoryItem };
+        } catch {
+          // non-JSON response
+        }
         if (!res.ok) {
           setEcigaStatus((prev) => ({ ...prev, [id]: 'error' }));
-          setHistoryError(json.error || 'Não foi possível salvar o ID ECIGA.');
+          setHistoryError(
+            json.error || `Não foi possível salvar o ID ECIGA (HTTP ${res.status}).`
+          );
           return;
         }
         if (json.item) {
