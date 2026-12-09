@@ -384,12 +384,12 @@ export const CIForm: React.FC<CIFormProps> = ({
             </button>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0 w-full">
             <select
               id="select-ci-assinante"
               value={activeSigner?.id || ''}
               onChange={(e) => handleSelectSigner(e.target.value)}
-              className="flex-1 px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#146C2E]/25 focus:border-[#146C2E]"
+              className="flex-1 min-w-0 w-full max-w-full truncate px-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-md text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#146C2E]/25 focus:border-[#146C2E]"
             >
               {!activeSigner ? (
                 <option value="">
@@ -417,7 +417,7 @@ export const CIForm: React.FC<CIFormProps> = ({
             ) : null}
           </div>
 
-          <div className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-md px-3 py-1.5">
+          <div className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-md px-3 py-1.5 break-words">
             <strong>Assinatura na C.I.:</strong> {data.assinanteNome || 'Não definido'} ·{' '}
             <span className="text-slate-500">{data.assinanteCargo || 'Cargo não definido'}</span>
           </div>
