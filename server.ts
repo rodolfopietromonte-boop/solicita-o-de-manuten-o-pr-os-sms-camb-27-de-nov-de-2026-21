@@ -13,7 +13,7 @@ const DB_FILE = path.join(DATA_DIR, 'maintenance_orders.json');
 const STAFF_FILE = path.join(DATA_DIR, 'authorized_staff.json');
 const CI_HISTORY_FILE = path.join(DATA_DIR, 'ci_history.json');
 const MASTER_EMAIL = (
-  process.env.MASTER_ADMIN_EMAIL || 'rpmonte@cambe.pr.gov.br'
+  process.env.MASTER_ADMIN_EMAIL || ''
 )
   .trim()
   .toLowerCase();

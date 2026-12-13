@@ -1,5 +1,5 @@
 export const DEFAULT_DRIVE_FOLDER_ID = (
-  process.env.GOOGLE_DRIVE_FOLDER_ID || '1aeZVPz-WH9_GmZSqfA8-pPJs7_rsV8kY'
+  process.env.GOOGLE_DRIVE_FOLDER_ID || ''
 ).trim();
 
 export const DEFAULT_DRIVE_FOLDER_NAME = (
@@ -8,8 +8,7 @@ export const DEFAULT_DRIVE_FOLDER_NAME = (
 ).trim();
 
 export const DEFAULT_DRIVE_WEBHOOK_URL = (
-  process.env.GOOGLE_DRIVE_WEBHOOK_URL ||
-  'https://script.google.com/macros/s/AKfycby5-dJeKQAHopxXzmN4MYG_04HaBAx1cqEHFAjnrKiQcTAwGvpGshicO30rGKHZXzrM/exec'
+  process.env.GOOGLE_DRIVE_WEBHOOK_URL || ''
 ).trim();
 
 export interface UploadPdfParams {
@@ -55,6 +54,12 @@ export async function uploadPdfToGoogleDrive(
   if (!webhookUrl) {
     throw new Error(
       'URL do conector Google Apps Script (GOOGLE_DRIVE_WEBHOOK_URL) não configurada.'
+    );
+  }
+
+  if (!folderId) {
+    throw new Error(
+      'Pasta do Google Drive (GOOGLE_DRIVE_FOLDER_ID) não configurada.'
     );
   }
 
