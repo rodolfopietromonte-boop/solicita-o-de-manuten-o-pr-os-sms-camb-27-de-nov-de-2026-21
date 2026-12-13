@@ -1,20 +1,19 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'node:crypto';
+import { cleanText as clean, nextProtocol, slaTarget as sla } from '../lib/domain.js';
 
-const masterEmail = (process.env.MASTER_ADMIN_EMAIL || 'rpmonte@cambe.pr.gov.br').trim().toLowerCase();
+const masterEmail = (process.env.MASTER_ADMIN_EMAIL || '').trim().toLowerCase();
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const authKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_KEY || '';
 const db = supabaseUrl && serviceKey ? createClient(supabaseUrl, serviceKey) : null;
 const authClient = supabaseUrl && authKey ? createClient(supabaseUrl, authKey) : null;
 
-const clean = (value: unknown, max = 2000) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 const dateParts = (date = new Date()) => new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
 }).formatToParts(date).reduce<Record<string, string>>((out, part) => { out[part.type] = part.value; return out; }, {});
 const stamp = () => { const p = dateParts(); return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`; };
-const sla = (priority: string) => priority === 'Emergência' ? 'Atendimento imediato (até 2h)' : priority === 'Alta' ? 'Até 24 horas' : priority === 'Normal' ? 'Até 48 horas' : 'Até 72 horas úteis';
 
 async function orders() {
   const { data, error } = await db!
@@ -172,8 +171,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const all = await orders();
       const p = dateParts();
       const year = p.year || String(new Date().getFullYear());
-      const sequence = all.reduce((max, order) => Math.max(max, Number(order.protocol?.match(new RegExp(`^OS-${year}-(\\d+)$`))?.[1] || 0)), 0) + 1;
-      const protocol = `OS-${year}-${String(sequence).padStart(4, '0')}`;
+      const protocol = nextProtocol(all.map((order) => order.protocol), Number(year));
       const now = stamp();
       const order: Record<string, any> = {
         protocol, createdAt: now, updatedAt: now, slaTarget: sla(priority), status: 'Recebida', discipline,

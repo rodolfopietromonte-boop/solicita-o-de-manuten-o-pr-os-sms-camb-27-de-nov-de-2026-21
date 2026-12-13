@@ -12,7 +12,7 @@ type ApiResponse = {
 };
 
 const masterEmail = (
-  process.env.MASTER_ADMIN_EMAIL || 'rpmonte@cambe.pr.gov.br'
+  process.env.MASTER_ADMIN_EMAIL || ''
 ).trim().toLowerCase();
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {

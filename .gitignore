@@ -7,3 +7,12 @@ coverage/
 .env*
 !.env.example
 .dyad/
+.aistudio/
+# Dados reais e documentos gerados NUNCA entram no Git
+data/
+public/assets/aistudio/
+*.pdf
+*.sqlite
+*.db
+*.xlsx
+*.csv
