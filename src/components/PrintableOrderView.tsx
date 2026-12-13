@@ -16,8 +16,10 @@ import { uploadPdfToDrive } from '../utils/driveUpload';
 import cabecalhoCambe from '../assets/cabecalho-cambe.png';
 import { QrCodeSvg } from './QrCodeSvg';
 
-const DRIVE_FOLDER_URL =
-  'https://drive.google.com/drive/folders/1aeZVPz-WH9_GmZSqfA8-pPJs7_rsV8kY';
+const DRIVE_FOLDER_ID = (import.meta.env.VITE_GOOGLE_DRIVE_FOLDER_ID || '').trim();
+const DRIVE_FOLDER_URL = DRIVE_FOLDER_ID
+  ? `https://drive.google.com/drive/folders/${DRIVE_FOLDER_ID}`
+  : '';
 
 interface PrintableOrderViewProps {
   order: MaintenanceOrder;
@@ -230,6 +232,7 @@ export function PrintableOrderView({
                 >
                   Abrir PDF <ExternalLink className="w-3.5 h-3.5" />
                 </a>
+                {DRIVE_FOLDER_URL ? (
                 <a
                   href={DRIVE_FOLDER_URL}
                   target="_blank"
@@ -238,6 +241,7 @@ export function PrintableOrderView({
                 >
                   Abrir Pasta <ExternalLink className="w-3.5 h-3.5" />
                 </a>
+                ) : null}
               </>
             ) : null}
             {driveSync.status === 'error' ? (

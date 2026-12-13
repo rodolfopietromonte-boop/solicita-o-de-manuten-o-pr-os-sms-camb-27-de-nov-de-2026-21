@@ -24,8 +24,10 @@ import { generateCIPDF } from '../utils/ciPdfGenerator';
 import { uploadPdfToDrive } from '../utils/driveUpload';
 import { useAuth } from '../contexts/AuthContext';
 
-const DRIVE_FOLDER_URL =
-  'https://drive.google.com/drive/folders/1aeZVPz-WH9_GmZSqfA8-pPJs7_rsV8kY';
+const DRIVE_FOLDER_ID = (import.meta.env.VITE_GOOGLE_DRIVE_FOLDER_ID || '').trim();
+const DRIVE_FOLDER_URL = DRIVE_FOLDER_ID
+  ? `https://drive.google.com/drive/folders/${DRIVE_FOLDER_ID}`
+  : '';
 
 const STORAGE_UNITS_KEY = 'cambe_saude_units_v3';
 const STORAGE_HISTORY_KEY = 'cambe_saude_ci_history_v1';
@@ -394,6 +396,7 @@ export function CIWorkspace() {
                 >
                   Abrir PDF <ExternalLink className="h-3.5 w-3.5" />
                 </a>
+                {DRIVE_FOLDER_URL ? (
                 <a
                   href={DRIVE_FOLDER_URL}
                   target="_blank"
@@ -402,6 +405,7 @@ export function CIWorkspace() {
                 >
                   Abrir Pasta <ExternalLink className="h-3.5 w-3.5" />
                 </a>
+                ) : null}
               </>
             ) : null}
             {driveSync.status === 'error' ? (
