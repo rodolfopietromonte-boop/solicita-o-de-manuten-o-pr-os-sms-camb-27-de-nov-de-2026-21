@@ -6,9 +6,9 @@
 - **Vite 8** — build tool and dev server; HMR disabled via `DISABLE_HMR` env var.
 - **Tailwind CSS v4** (`@tailwindcss/vite`) — all styling via utility classes; no CSS modules or styled-components.
 - **shadcn/ui** (Radix UI primitives) — accessible components in `src/components/ui/`; create new components in `src/components/` if customization is needed; never edit `src/components/ui/*` directly.
-- **Express** (`server.ts`) — API routes (`/api/orders`, `/api/admin/*`) and JSON file persistence in `data/`.
+- **Vercel API única** (`api/[...path].ts`) — todas as rotas `/api/*`; persistência no Supabase. Sem servidor local legado.
 - **Supabase** (`@supabase/supabase-js`) — email/password authentication and access-token verification on the server; replaces Firebase Auth entirely.
-- **Firebase/Firestore** — used **only** for the status audit trail (`status_audits` collection); no Firebase Auth.
+- **Auditoria** — server-side na tabela `maintenance_audit` do Supabase; Firebase/Firestore aposentados (não reintroduzir).
 - **lucide-react** — icons only.
 - **motion** — animations.
 - **html2pdf.js** — PDF export for printable orders.
@@ -20,8 +20,8 @@
 - **Styling**: Tailwind CSS utility classes only.
 - **Icons**: lucide-react only.
 - **Auth**: all authentication must go through Supabase (`src/lib/supabase.ts`); never add Firebase Auth code.
-- **Server auth**: validate Supabase access tokens in `server.ts` with `supabase.auth.getUser()` using the public API key; never expose or use the service-role key for ordinary token checks.
-- **Data**: maintenance orders persist as JSON in `data/` via the Express API; audit logs go to Firestore.
+- **Server auth**: validate Supabase access tokens in `api/[...path].ts` with `supabase.auth.getUser()` using the public API key; never expose the service-role key to the frontend.
+- **Data**: OS/C.I./equipe/auditoria no Supabase (`maintenance_*`), payload jsonb; exclusões sempre lógicas (`deletedAt` no payload), nunca delete físico. Fluxos públicos mínimos: nova solicitação, consulta por protocolo (visão reduzida) e contagens abertas.
 - **Charts/visualizations**: none currently — add a library only if required.
 - **File generation**: use `html2pdf.js` for printable orders.
 - **Secrets**: never commit secrets; use `.env` for Supabase keys (gitignored via `.gitignore`).

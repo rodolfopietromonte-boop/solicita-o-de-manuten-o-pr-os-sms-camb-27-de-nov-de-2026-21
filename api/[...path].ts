@@ -1,7 +1,25 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'node:crypto';
-import { cleanText as clean, nextProtocol, slaTarget as sla } from '../lib/domain.js';
+import {
+  cleanText as clean,
+  createRateLimiter,
+  isLogicallyDeleted,
+  isValidProtocol,
+  nextProtocol,
+  publicOrderView,
+  slaTarget as sla,
+  validatePdfUpload,
+} from '../lib/domain.js';
+import { uploadPdfToGoogleDrive } from '../lib/googleDrive.js';
+
+// API única do portal (Fases 2+3): todas as rotas vivem neste catch-all.
+// Fluxos públicos mínimos: nova solicitação (POST /orders), consulta de
+// status por protocolo (GET /orders/:protocol, visão pública reduzida),
+// contagens abertas (GET /orders/public-summary) e upload do PDF da OS
+// recém-aberta (POST /drive/upload, tipo 'os'). Todo o resto exige staff.
+// Exclusões são sempre lógicas (payload.deletedAt/deletedBy/deletionReason);
+// nenhum registro é apagado fisicamente.
 
 const masterEmail = (process.env.MASTER_ADMIN_EMAIL || '').trim().toLowerCase();
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
@@ -10,11 +28,53 @@ const authKey = process.env.SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_ANON_
 const db = supabaseUrl && serviceKey ? createClient(supabaseUrl, serviceKey) : null;
 const authClient = supabaseUrl && authKey ? createClient(supabaseUrl, authKey) : null;
 
+// Rate limit em memória por IP (por instância serverless; ver README).
+const orderCreateLimiter = createRateLimiter({ limit: 20, windowMs: 60 * 60 * 1000 });
+const driveUploadLimiter = createRateLimiter({ limit: 30, windowMs: 60 * 60 * 1000 });
+
+function clientIp(req: VercelRequest): string {
+  const forwarded = req.headers['x-forwarded-for'];
+  const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded || '')
+    .split(',')[0]
+    .trim();
+  if (first) return first;
+  const realIp = req.headers['x-real-ip'];
+  const real = (Array.isArray(realIp) ? realIp[0] : realIp || '').trim();
+  return real || req.socket?.remoteAddress || 'desconhecido';
+}
+
 const dateParts = (date = new Date()) => new Intl.DateTimeFormat('pt-BR', {
   timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
 }).formatToParts(date).reduce<Record<string, string>>((out, part) => { out[part.type] = part.value; return out; }, {});
 const stamp = () => { const p = dateParts(); return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`; };
 
+const ORDER_STATUSES = ['Recebida', 'Em Triagem', 'Em Execução', 'Aguardando Peça', 'Concluída'];
+
+/** Auditoria server-side; tolerante à tabela maintenance_audit ausente. */
+async function audit(
+  action: string,
+  actor: string,
+  entity: string,
+  entityId: string,
+  detail: Record<string, any> = {}
+): Promise<void> {
+  try {
+    const { error } = await db!.from('maintenance_audit').insert({
+      action,
+      actor,
+      entity,
+      entity_id: entityId,
+      detail,
+    });
+    if (error && error.code !== 'PGRST205' && error.code !== '42P01') {
+      console.error('[audit] insert failed', error);
+    }
+  } catch (error) {
+    console.error('[audit] insert failed', error);
+  }
+}
+
+/** OS ativas (sem as excluídas logicamente e sem o fallback de C.I.s). */
 async function orders() {
   const { data, error } = await db!
     .from('maintenance_orders')
@@ -24,7 +84,28 @@ async function orders() {
   if (error) throw error;
   return (data || [])
     .filter((row) => !String(row.protocol || '').startsWith('CI-HIST-') && Boolean(row.payload?.protocol))
-    .map((row) => row.payload as Record<string, any>);
+    .map((row) => row.payload as Record<string, any>)
+    .filter((order) => !isLogicallyDeleted(order));
+}
+
+/** Todos os protocolos já usados (incl. excluídos), p/ nunca reusar número. */
+async function allProtocols(): Promise<string[]> {
+  const { data, error } = await db!
+    .from('maintenance_orders')
+    .select('protocol')
+    .not('protocol', 'like', 'CI-HIST-%');
+  if (error) throw error;
+  return (data || []).map((row) => String(row.protocol || ''));
+}
+
+async function findOrder(protocol: string): Promise<Record<string, any> | null> {
+  const { data, error } = await db!
+    .from('maintenance_orders')
+    .select('payload')
+    .eq('protocol', protocol)
+    .maybeSingle();
+  if (error) throw error;
+  return data ? (data.payload as Record<string, any>) : null;
 }
 
 const CI_PREFIX = 'CI-HIST-';
@@ -34,7 +115,12 @@ function isMissingTableError(error: { code?: string; message?: string } | null):
   return error.code === '42P01' || error.code === 'PGRST205' || /maintenance_cis/i.test(error.message || '');
 }
 
-async function listCis(): Promise<Record<string, any>[]> {
+/**
+ * C.I.s incluindo excluídas logicamente (uso interno). Leitura prefere
+ * maintenance_cis; o fallback CI-HIST em maintenance_orders só é lido
+ * quando a tabela ainda não existe. Escrita nova prefere maintenance_cis.
+ */
+async function listCisRaw(): Promise<Record<string, any>[]> {
   const primary = await db!.from('maintenance_cis').select('payload').order('saved_at', { ascending: false });
   if (!primary.error) {
     return (primary.data || []).map((row) => row.payload as Record<string, any>);
@@ -52,39 +138,83 @@ async function listCis(): Promise<Record<string, any>[]> {
     .sort((a, b) => new Date(b.savedAt || 0).getTime() - new Date(a.savedAt || 0).getTime());
 }
 
-async function upsertCi(entry: Record<string, any>): Promise<Record<string, any>[]> {
+async function listCis(): Promise<Record<string, any>[]> {
+  return (await listCisRaw()).filter((item) => !isLogicallyDeleted(item));
+}
+
+/** Persiste uma C.I. existente no caminho onde ela vive (primário ou fallback). */
+async function persistCi(entry: Record<string, any>): Promise<void> {
+  const primary = await db!
+    .from('maintenance_cis')
+    .update({ payload: entry, numero_ci: entry.data?.numeroCI || '' })
+    .eq('id', entry.id)
+    .select('id');
+  if (!primary.error && Array.isArray(primary.data) && primary.data.length > 0) return;
+  if (primary.error && !isMissingTableError(primary.error)) throw primary.error;
+
+  const fb = await db!
+    .from('maintenance_orders')
+    .update({ payload: entry })
+    .eq('protocol', `${CI_PREFIX}${entry.id}`)
+    .select('protocol');
+  if (fb.error) throw fb.error;
+  if (!Array.isArray(fb.data) || fb.data.length === 0) {
+    // Não existia em nenhum caminho: grava no primário (ou fallback sem tabela).
+    const insert = await db!.from('maintenance_cis').upsert(
+      { id: entry.id, numero_ci: entry.data?.numeroCI || '', saved_at: entry.savedAt, payload: entry },
+      { onConflict: 'id' }
+    );
+    if (!insert.error) return;
+    if (!isMissingTableError(insert.error)) throw insert.error;
+    const fbInsert = await db!.from('maintenance_orders').upsert(
+      { protocol: `${CI_PREFIX}${entry.id}`, payload: entry },
+      { onConflict: 'protocol' }
+    );
+    if (fbInsert.error) throw fbInsert.error;
+  }
+}
+
+async function upsertCi(entry: Record<string, any>, actorEmail: string): Promise<Record<string, any>[]> {
   const existing = await listCis();
   const normalizedNum = String(entry.data?.numeroCI || '').trim().toLowerCase();
   const duplicates = existing.filter(
     (item) => item.id !== entry.id && String(item.data?.numeroCI || '').trim().toLowerCase() === normalizedNum
   );
 
+  const cleanEntry = { ...entry };
+  delete cleanEntry.deletedAt;
+  delete cleanEntry.deletedBy;
+  delete cleanEntry.deletionReason;
+
   const primary = await db!.from('maintenance_cis').upsert(
-    { id: entry.id, numero_ci: entry.data?.numeroCI || '', saved_at: entry.savedAt, payload: entry },
+    { id: cleanEntry.id, numero_ci: cleanEntry.data?.numeroCI || '', saved_at: cleanEntry.savedAt, payload: cleanEntry },
     { onConflict: 'id' }
   );
-  if (!primary.error) {
-    for (const dup of duplicates) {
-      await db!.from('maintenance_cis').delete().eq('id', dup.id);
-    }
-    return await listCis();
+  if (primary.error) {
+    if (!isMissingTableError(primary.error)) throw primary.error;
+    const fb = await db!.from('maintenance_orders').upsert(
+      { protocol: `${CI_PREFIX}${cleanEntry.id}`, payload: cleanEntry },
+      { onConflict: 'protocol' }
+    );
+    if (fb.error) throw fb.error;
   }
-  if (!isMissingTableError(primary.error)) throw primary.error;
 
-  const fb = await db!.from('maintenance_orders').upsert(
-    { protocol: `${CI_PREFIX}${entry.id}`, payload: entry },
-    { onConflict: 'protocol' }
-  );
-  if (fb.error) throw fb.error;
+  // Duplicadas pelo mesmo numeroCI: exclusão lógica (nunca delete físico).
   for (const dup of duplicates) {
-    await db!.from('maintenance_orders').delete().eq('protocol', `${CI_PREFIX}${dup.id}`);
+    await persistCi({
+      ...dup,
+      deletedAt: new Date().toISOString(),
+      deletedBy: actorEmail,
+      deletionReason: 'Substituída por nova versão com o mesmo número de C.I.',
+    });
   }
   return await listCis();
 }
 
 async function patchCi(id: string, patch: { idEciga?: string; data?: Record<string, any>; savedBy?: string }): Promise<Record<string, any> | null> {
   const existing = await listCis();
-  const current = existing.find((item) => item.id === id);
+  // Aceita id OU numeroCI (comportamento da antiga rota api/cis/[id].ts).
+  const current = existing.find((item) => item.id === id || item.data?.numeroCI === id);
   if (!current) return null;
 
   const nextData = patch.data ? { ...patch.data } : { ...(current.data || {}) };
@@ -92,45 +222,96 @@ async function patchCi(id: string, patch: { idEciga?: string; data?: Record<stri
     nextData.idEciga = patch.idEciga;
   }
   const updated = { ...current, savedBy: patch.savedBy || current.savedBy, data: nextData };
-
-  const primary = await db!.from('maintenance_cis').update({ payload: updated }).eq('id', id).select('id');
-  if (!primary.error && Array.isArray(primary.data) && primary.data.length > 0) return updated;
-  if (primary.error && !isMissingTableError(primary.error)) throw primary.error;
-
-  const fb = await db!.from('maintenance_orders').update({ payload: updated }).eq('protocol', `${CI_PREFIX}${id}`).select('protocol');
-  if (fb.error) throw fb.error;
+  await persistCi(updated);
   return updated;
 }
 
-async function deleteCi(id: string): Promise<Record<string, any>[]> {
-  const primary = await db!.from('maintenance_cis').delete().eq('id', id);
-  if (!primary.error) return await listCis();
-  if (!isMissingTableError(primary.error)) throw primary.error;
-
-  const fb = await db!.from('maintenance_orders').delete().eq('protocol', `${CI_PREFIX}${id}`);
-  if (fb.error) throw fb.error;
+async function deleteCiLogical(
+  id: string,
+  actorEmail: string,
+  reason: string
+): Promise<Record<string, any>[] | null> {
+  const existing = await listCis();
+  const current = existing.find((item) => item.id === id || item.data?.numeroCI === id);
+  if (!current) return null;
+  await persistCi({
+    ...current,
+    deletedAt: new Date().toISOString(),
+    deletedBy: actorEmail,
+    ...(reason ? { deletionReason: reason } : {}),
+  });
   return await listCis();
 }
 
-async function clearCis(): Promise<void> {
-  const primary = await db!.from('maintenance_cis').delete().neq('id', '');
-  if (!primary.error) return;
-  if (!isMissingTableError(primary.error)) throw primary.error;
-
-  const fb = await db!.from('maintenance_orders').delete().like('protocol', `${CI_PREFIX}%`);
-  if (fb.error) throw fb.error;
+interface StaffProfile {
+  uid: string;
+  email: string;
+  name: string;
+  role: 'master' | 'technician';
+  isMaster: boolean;
 }
 
-async function authorize(req: VercelRequest) {
+type AuthResult =
+  | { profile: StaffProfile; status?: undefined; error?: undefined }
+  | { profile: null; status: number; error: string };
+
+async function authorize(req: VercelRequest): Promise<AuthResult> {
   const token = String(req.headers.authorization || '').match(/^Bearer\s+(.+)$/i)?.[1];
-  if (!token || !authClient) return null;
-  const { data, error } = await authClient.auth.getUser(token);
-  if (error || !data.user?.email) return null;
-  const email = data.user.email.trim().toLowerCase();
-  const { data: member } = await db!.from('maintenance_staff').select('*').eq('email', email).eq('active', true).maybeSingle();
+  if (!token) return { profile: null, status: 401, error: 'Autenticação obrigatória.' };
+  const { data, error } = await authClient!.auth.getUser(token);
+  if (error || !data.user) {
+    return { profile: null, status: 401, error: 'Sessão expirada ou inválida. Faça login novamente.' };
+  }
+  const email = String(data.user.email || '').trim().toLowerCase();
+  if (!email) return { profile: null, status: 403, error: 'Conta sem e-mail identificado.' };
+  const { data: member, error: memberError } = await db!
+    .from('maintenance_staff')
+    .select('*')
+    .eq('email', email)
+    .maybeSingle();
+  if (memberError) throw memberError;
   const isMaster = email === masterEmail;
-  if (!isMaster && (!member || !data.user.email_confirmed_at)) return null;
-  return { uid: data.user.id, email, name: member?.name || String(data.user.user_metadata?.full_name || email.split('@')[0]), role: isMaster ? 'master' : 'technician', isMaster };
+  if (!isMaster && (!member?.active || !data.user.email_confirmed_at)) {
+    return {
+      profile: null,
+      status: 403,
+      error: 'Este e-mail não está autorizado na equipe de manutenção ou ainda não foi verificado.',
+    };
+  }
+  return {
+    profile: {
+      uid: data.user.id,
+      email,
+      name: member?.name || String(data.user.user_metadata?.full_name || email.split('@')[0]),
+      role: isMaster ? 'master' : 'technician',
+      isMaster,
+    },
+  };
+}
+
+async function staffList() {
+  const { data, error } = await db!
+    .from('maintenance_staff')
+    .select('email,name,role,active,added_at')
+    .order('added_at');
+  if (error) throw error;
+  const staff = data || [];
+  if (masterEmail && !staff.some((s) => s.email.toLowerCase() === masterEmail)) {
+    staff.unshift({
+      email: masterEmail,
+      name: 'Usuário Master · Almoxarifado e Manutenção',
+      role: 'master',
+      active: true,
+      added_at: new Date().toISOString(),
+    });
+  }
+  return staff.map((s) => ({
+    email: s.email,
+    name: s.name,
+    role: s.role,
+    active: s.active,
+    addedAt: s.added_at,
+  }));
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -140,7 +321,25 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const path = new URL(req.url || '/', 'https://vercel.invalid').pathname.replace(/^\/api/, '') || '/';
     if (path === '/health' && req.method === 'GET') return res.json({ ok: true });
 
+    // "Limpar tudo" das C.I.s foi removido: exclusões são lógicas e individuais.
+    if (path === '/cis' && req.method === 'DELETE') {
+      return res.status(405).json({ error: 'Método não permitido. Exclua as C.I.s individualmente.' });
+    }
+
+    // Contagens públicas (sem lista) para os cards da nova solicitação.
+    if (path === '/orders/public-summary' && req.method === 'GET') {
+      const open = (await orders()).filter((o) => o.status !== 'Concluída');
+      return res.json({
+        predialOpen: open.filter((o) => o.discipline === 'predial').length,
+        medicoOpen: open.filter((o) => o.discipline === 'equipamento_medico').length,
+        totalOpen: open.length,
+      });
+    }
+
+    // Lista completa: somente staff autenticado.
     if (path === '/orders' && req.method === 'GET') {
+      const auth = await authorize(req);
+      if (!auth.profile) return res.status(401).json({ error: 'Sessão inválida ou conta sem autorização para a equipe de manutenção.' });
       const q = clean(req.query.q, 120).toLowerCase();
       const status = clean(req.query.status, 40);
       const discipline = clean(req.query.discipline, 40);
@@ -151,15 +350,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.json({ orders: list });
     }
 
+    // Consulta por protocolo: pública mínima; staff autenticado vê completa.
     const one = path.match(/^\/orders\/([^/]+)$/);
     if (one && req.method === 'GET') {
-      const protocol = decodeURIComponent(one[1]).toUpperCase();
-      const { data, error } = await db.from('maintenance_orders').select('payload').eq('protocol', protocol).maybeSingle();
-      if (error) throw error;
-      return data ? res.json({ order: data.payload }) : res.status(404).json({ error: 'Ordem de Serviço não encontrada.' });
+      const protocol = decodeURIComponent(one[1]).trim().toUpperCase();
+      if (!isValidProtocol(protocol)) {
+        return res.status(404).json({ error: 'Ordem de Serviço não encontrada.' });
+      }
+      const order = await findOrder(protocol);
+      if (!order) return res.status(404).json({ error: 'Ordem de Serviço não encontrada.' });
+      const auth = await authorize(req);
+      if (auth.profile) return res.json({ order });
+      if (isLogicallyDeleted(order)) {
+        return res.status(404).json({ error: 'Ordem de Serviço não encontrada.' });
+      }
+      return res.json({ order: publicOrderView(order) });
     }
 
+    // Nova solicitação pública, com rate limit e numeração à prova de corrida.
     if (path === '/orders' && req.method === 'POST') {
+      if (!orderCreateLimiter.check(clientIp(req))) {
+        return res.status(429).json({ error: 'Muitas solicitações enviadas deste endereço. Aguarde alguns minutos e tente novamente.' });
+      }
       const b = req.body || {};
       const discipline = b.discipline === 'equipamento_medico' ? 'equipamento_medico' : 'predial';
       const unit = clean(b.unit, 160), sectorLocation = clean(b.sectorLocation, 160), requesterName = clean(b.requesterName, 140), title = clean(b.title, 180), description = clean(b.description, 3000);
@@ -168,13 +380,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!unit || !sectorLocation || !requesterName || !title || !description) return res.status(400).json({ error: 'Preencha os campos obrigatórios: unidade, localização, solicitante, título resumido e descrição.' });
       if (discipline === 'predial' && !clean(b.buildingSpecialty, 120)) return res.status(400).json({ error: 'Selecione a especialidade da manutenção predial.' });
       if (discipline === 'equipamento_medico' && (!clean(b.equipmentName, 160) || !clean(b.serviceType, 120))) return res.status(400).json({ error: 'Informe o equipamento médico e o tipo de serviço técnico solicitado.' });
-      const all = await orders();
-      const p = dateParts();
-      const year = p.year || String(new Date().getFullYear());
-      const protocol = nextProtocol(all.map((order) => order.protocol), Number(year));
+      const year = Number(dateParts().year || new Date().getFullYear());
       const now = stamp();
-      const order: Record<string, any> = {
-        protocol, createdAt: now, updatedAt: now, slaTarget: sla(priority), status: 'Recebida', discipline,
+      const baseOrder: Record<string, any> = {
+        createdAt: now, updatedAt: now, slaTarget: sla(priority), status: 'Recebida', discipline,
         unit, sectorLocation, requesterName, requesterContact: clean(b.requesterContact, 120), localSupervisor: clean(b.localSupervisor, 140),
         buildingSpecialty: discipline === 'predial' ? clean(b.buildingSpecialty, 120) : undefined,
         interventionType: discipline === 'predial' ? clean(b.interventionType, 120) : undefined,
@@ -192,12 +401,80 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         priority, title, description, accessNotes: clean(b.accessNotes, 300), assignedTechnician: 'Aguardando designação',
         timeline: [{ id: `evt-${crypto.randomUUID()}`, at: now, status: 'Recebida', actor: requesterName, note: `Solicitação aberta via Central de Manutenção (${discipline === 'predial' ? 'Manutenção Predial' : 'Equipamentos Médicos'}).` }],
       };
-      const { error } = await db.from('maintenance_orders').insert({ protocol, payload: order });
-      if (error) throw error;
-      return res.status(201).json({ order });
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const protocol = nextProtocol(await allProtocols(), year);
+        const order = { protocol, ...baseOrder };
+        const { error } = await db.from('maintenance_orders').insert({ protocol, payload: order });
+        if (!error) {
+          await audit('order_created', 'publico', 'order', protocol, { discipline, priority, unit });
+          return res.status(201).json({ order });
+        }
+        if (error.code !== '23505') throw error;
+        // Conflito de protocolo (corrida): recalcula e tenta de novo.
+      }
+      return res.status(409).json({ error: 'Não foi possível gerar um protocolo único no momento. Tente novamente.' });
     }
 
-    const staffProfile = await authorize(req);
+    // Upload de PDF ao Drive: OS pública vinculada ao protocolo; C.I. só staff.
+    if (path === '/drive/upload' && req.method === 'POST') {
+      if (!driveUploadLimiter.check(clientIp(req))) {
+        return res.status(429).json({ error: 'Muitos envios de PDF deste endereço. Aguarde alguns minutos e tente novamente.' });
+      }
+      const body = (req.body || {}) as Record<string, unknown>;
+      const fileName = typeof body.fileName === 'string' ? body.fileName.trim() : '';
+      const pdfBase64 = typeof body.pdfBase64 === 'string' ? body.pdfBase64 : '';
+      const documentType = body.documentType === 'os' ? 'os' : 'ci';
+      const numeroCI = clean(body.numeroCI, 60);
+      const protocol = clean(body.protocol, 40).toUpperCase();
+      const unit = clean(body.unit, 160);
+
+      const validation = validatePdfUpload({ fileName, pdfBase64 });
+      if (!validation.ok) return res.status(400).json({ error: validation.error });
+
+      let actor = 'publico';
+      if (documentType === 'os') {
+        if (!isValidProtocol(protocol)) {
+          return res.status(400).json({ error: 'Informe um protocolo válido para enviar o PDF da Ordem de Serviço.' });
+        }
+        if (!fileName.toUpperCase().includes(protocol)) {
+          return res.status(400).json({ error: 'O nome do arquivo deve conter o protocolo da Ordem de Serviço.' });
+        }
+        const order = await findOrder(protocol);
+        if (!order || isLogicallyDeleted(order)) {
+          return res.status(404).json({ error: 'Ordem de Serviço não encontrada.' });
+        }
+      } else {
+        const auth = await authorize(req);
+        if (!auth.profile) {
+          return res.status(401).json({ error: 'Sessão inválida ou conta sem autorização para a equipe de manutenção.' });
+        }
+        if (!numeroCI) return res.status(400).json({ error: 'Informe o número da C.I.' });
+        actor = auth.profile.email;
+      }
+
+      try {
+        const result = await uploadPdfToGoogleDrive({
+          fileName,
+          pdfBase64,
+          documentType,
+          numeroCI,
+          protocol,
+          unit,
+        });
+        await audit('pdf_uploaded', actor, documentType, protocol || numeroCI, {
+          fileName: result.fileName,
+          fileId: result.fileId,
+        });
+        return res.status(200).json(result);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Erro ao enviar PDF para o Google Drive.';
+        return res.status(502).json({ error: message });
+      }
+    }
+
+    // Daqui em diante: somente staff autenticado.
+    const auth = await authorize(req);
+    const staffProfile = auth.profile;
     if (
       path.startsWith('/admin/') ||
       path.endsWith('/progress') ||
@@ -205,7 +482,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       path === '/cis' ||
       path.startsWith('/cis/')
     ) {
-      if (!staffProfile) return res.status(401).json({ error: 'Sessão inválida ou conta sem autorização para a equipe de manutenção.' });
+      if (!staffProfile) {
+        if (path === '/admin/me') return res.status(auth.status).json({ error: auth.error });
+        return res.status(401).json({ error: 'Sessão inválida ou conta sem autorização para a equipe de manutenção.' });
+      }
       if (path === '/cis' && req.method === 'GET') {
         const cis = await listCis();
         return res.json({ cis });
@@ -218,7 +498,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const id = clean(req.body?.id, 80) || `${Date.now()}`;
         const savedAt = clean(req.body?.savedAt, 60) || new Date().toISOString();
         const entry = { id, savedAt, savedBy: staffProfile.email, data: { ...(rawData as Record<string, unknown>), numeroCI } };
-        const cis = await upsertCi(entry);
+        const cis = await upsertCi(entry, staffProfile.email);
+        await audit('ci_saved', staffProfile.email, 'ci', numeroCI, { id });
         return res.status(201).json({ item: entry, cis });
       }
       const ciOne = path.match(/^\/cis\/([^/]+)$/);
@@ -229,79 +510,114 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           data: req.body?.data && typeof req.body.data === 'object' ? (req.body.data as Record<string, any>) : undefined,
           savedBy: staffProfile.email,
         });
-        return item ? res.json({ item }) : res.status(404).json({ error: 'C.I. não encontrada no histórico.' });
-      }
-      if (path === '/cis' && req.method === 'DELETE') {
-        await clearCis();
-        return res.json({ deleted: true, cis: [] });
+        if (!item) return res.status(404).json({ error: 'C.I. não encontrada no histórico.' });
+        await audit('ci_saved', staffProfile.email, 'ci', clean(item.data?.numeroCI, 60) || id, { id: item.id });
+        return res.json({ item });
       }
       if (ciOne && req.method === 'DELETE') {
         const id = decodeURIComponent(ciOne[1]);
-        const cis = await deleteCi(id);
+        const reason = clean(req.body?.reason, 500);
+        const cis = await deleteCiLogical(id, staffProfile.email, reason);
+        if (!cis) return res.status(404).json({ error: 'C.I. não encontrada no histórico.' });
+        await audit('ci_deleted', staffProfile.email, 'ci', id, reason ? { reason } : {});
         return res.json({ deleted: true, id, cis });
       }
       if (path === '/admin/me' && req.method === 'GET') return res.json({ authorized: true, ...staffProfile });
       if (path === '/admin/staff' && req.method === 'GET') {
         if (!staffProfile.isMaster) return res.status(403).json({ error: 'Apenas o usuário master pode gerenciar a equipe.' });
-        const { data, error } = await db.from('maintenance_staff').select('*').order('added_at');
-        if (error) throw error;
-        const staff = data || [];
-        if (!staff.some((s) => s.email.toLowerCase() === masterEmail)) staff.unshift({ email: masterEmail, name: 'Usuário Master · Almoxarifado e Manutenção', role: 'master', active: true, added_at: new Date().toISOString() });
-        return res.json({ staff: staff.map((s) => ({ email: s.email, name: s.name, role: s.role, active: s.active, addedAt: s.added_at })) });
+        return res.json({ staff: await staffList() });
       }
       if (path === '/admin/staff' && req.method === 'POST') {
         if (!staffProfile.isMaster) return res.status(403).json({ error: 'Apenas o usuário master pode adicionar membros.' });
         const email = clean(req.body?.email, 160).toLowerCase();
         const name = clean(req.body?.name, 120) || email.split('@')[0];
+        const password = typeof req.body?.password === 'string' ? req.body.password : '';
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'Informe um e-mail válido.' });
-        const { error } = await db.from('maintenance_staff').upsert({ email, name, role: 'technician', active: true }, { onConflict: 'email' });
-        if (error) throw error;
-        const { data } = await db.from('maintenance_staff').select('*').order('added_at');
-        return res.status(201).json({ staff: data || [] });
+        if (email === masterEmail) return res.status(400).json({ error: 'O usuário master já possui autorização.' });
+        if (password.length < 8) return res.status(400).json({ error: 'A senha deve ter pelo menos 8 caracteres.' });
+
+        const { data: created, error: createError } = await db.auth.admin.createUser({
+          email,
+          password,
+          email_confirm: true,
+          user_metadata: { full_name: name },
+        });
+        if (createError) {
+          if (createError.message.toLowerCase().includes('already')) {
+            return res.status(409).json({ error: 'Já existe uma conta Supabase com este e-mail.' });
+          }
+          throw createError;
+        }
+        const { error: staffError } = await db.from('maintenance_staff').upsert(
+          { email, name, role: 'technician', active: true },
+          { onConflict: 'email' }
+        );
+        if (staffError) {
+          await db.auth.admin.deleteUser(created.user.id);
+          throw staffError;
+        }
+        await audit('staff_added', staffProfile.email, 'staff', email, { name });
+        return res.status(201).json({ staff: await staffList() });
       }
       const remove = path.match(/^\/admin\/staff\/([^/]+)$/);
       if (remove && req.method === 'DELETE') {
         if (!staffProfile.isMaster) return res.status(403).json({ error: 'Apenas o usuário master pode remover membros.' });
-        const email = decodeURIComponent(remove[1]).toLowerCase();
-        if (email === masterEmail) return res.status(400).json({ error: 'O usuário master não pode ser removido.' });
+        const email = decodeURIComponent(remove[1]).trim().toLowerCase();
+        if (!email || email === masterEmail) return res.status(400).json({ error: 'O usuário master não pode ser removido.' });
         const { error } = await db.from('maintenance_staff').delete().eq('email', email);
         if (error) throw error;
-        const { data } = await db.from('maintenance_staff').select('*').order('added_at');
-        return res.json({ staff: data || [] });
+        await audit('staff_removed', staffProfile.email, 'staff', email, {});
+        return res.json({ staff: await staffList() });
       }
       const progress = path.match(/^\/orders\/([^/]+)\/progress$/);
       if (progress && req.method === 'PATCH') {
-        const protocol = decodeURIComponent(progress[1]).toUpperCase();
-        const statuses = ['Recebida', 'Em Triagem', 'Em Execução', 'Aguardando Peça', 'Concluída'];
+        const protocol = decodeURIComponent(progress[1]).trim().toUpperCase();
         const status = clean(req.body?.status, 40);
-        if (!statuses.includes(status)) return res.status(400).json({ error: 'Status de atendimento inválido.' });
-        const { data, error } = await db.from('maintenance_orders').select('payload').eq('protocol', protocol).maybeSingle();
-        if (error) throw error;
-        if (!data) return res.status(404).json({ error: 'Ordem de Serviço não encontrada.' });
-        const order = data.payload as Record<string, any>;
+        if (!ORDER_STATUSES.includes(status)) return res.status(400).json({ error: 'Status de atendimento inválido.' });
+        const order = isValidProtocol(protocol) ? await findOrder(protocol) : null;
+        if (!order || isLogicallyDeleted(order)) return res.status(404).json({ error: 'Ordem de Serviço não encontrada.' });
         const now = stamp();
         const actorBase = clean(req.body?.actor, 80) || staffProfile.name;
         const actor = actorBase.toLowerCase().includes(staffProfile.email) ? actorBase : `${actorBase} (${staffProfile.email})`;
         order.status = status; order.updatedAt = now;
         order.assignedTechnician = clean(req.body?.assignedTechnician, 120) || order.assignedTechnician;
+        order.timeline = Array.isArray(order.timeline) ? order.timeline : [];
         order.timeline.push({ id: `evt-${crypto.randomUUID()}`, at: now, status, actor, note: clean(req.body?.note, 500) || `Status atualizado para "${status}".` });
         const { error: updateError } = await db.from('maintenance_orders').update({ payload: order }).eq('protocol', protocol);
         if (updateError) throw updateError;
+        await audit('order_progress', staffProfile.email, 'order', protocol, {
+          status,
+          assignedTechnician: order.assignedTechnician,
+        });
         return res.json({ order });
       }
       const removeOrder = path.match(/^\/orders\/([^/]+)$/);
       if (removeOrder && req.method === 'DELETE') {
-        const protocol = decodeURIComponent(removeOrder[1]).toUpperCase();
+        const protocol = decodeURIComponent(removeOrder[1]).trim().toUpperCase();
         const reason = clean(req.body?.reason, 500);
         if (reason.length < 5) {
           return res.status(400).json({ error: 'Informe o motivo da exclusão (mínimo 5 caracteres).' });
         }
-        const { data, error } = await db.from('maintenance_orders').select('protocol').eq('protocol', protocol).maybeSingle();
-        if (error) throw error;
-        if (!data) return res.status(404).json({ error: 'Ordem de Serviço não encontrada.' });
-        const { error: delError } = await db.from('maintenance_orders').delete().eq('protocol', protocol);
-        if (delError) throw delError;
-        return res.json({ deleted: true, protocol, reason, deletedBy: staffProfile.email });
+        const order = isValidProtocol(protocol) ? await findOrder(protocol) : null;
+        if (!order || isLogicallyDeleted(order)) return res.status(404).json({ error: 'Ordem de Serviço não encontrada.' });
+        const now = stamp();
+        const deletedAt = new Date().toISOString();
+        order.deletedAt = deletedAt;
+        order.deletedBy = staffProfile.email;
+        order.deletionReason = reason;
+        order.updatedAt = now;
+        order.timeline = Array.isArray(order.timeline) ? order.timeline : [];
+        order.timeline.push({
+          id: `evt-${crypto.randomUUID()}`,
+          at: now,
+          status: ORDER_STATUSES.includes(order.status) ? order.status : 'Recebida',
+          actor: `${staffProfile.name} (${staffProfile.email})`,
+          note: `OS excluída logicamente: ${reason}`,
+        });
+        const { error: updateError } = await db.from('maintenance_orders').update({ payload: order }).eq('protocol', protocol);
+        if (updateError) throw updateError;
+        await audit('order_deleted', staffProfile.email, 'order', protocol, { reason });
+        return res.json({ deleted: true, protocol, reason, deletedBy: staffProfile.email, deletedAt });
       }
     }
     return res.status(404).json({ error: 'Rota não encontrada.' });

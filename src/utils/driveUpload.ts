@@ -13,11 +13,17 @@ export async function uploadPdfToDrive(params: {
   numeroCI?: string;
   protocol?: string;
   unit?: string;
+  /** Token de staff (obrigatório p/ C.I.; opcional p/ PDF de OS pública). */
+  token?: string | null;
 }): Promise<DriveUploadResponse> {
+  const { token, ...body } = params;
   const res = await fetch('/api/drive/upload', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params),
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(body),
   });
 
   const json = (await res.json().catch(() => ({}))) as Partial<

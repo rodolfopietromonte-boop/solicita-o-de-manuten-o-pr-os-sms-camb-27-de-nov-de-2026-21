@@ -8,7 +8,12 @@ import {
   Search,
 } from 'lucide-react';
 import { ORDER_STATUS_STEPS } from '../data/catalog';
-import type { MaintenanceOrder, OrderStatus } from '../types/maintenance';
+import { useAuth } from '../contexts/AuthContext';
+import type {
+  MaintenanceOrder,
+  OrderStatus,
+  PublicOrderView,
+} from '../types/maintenance';
 
 interface StatusLookupViewProps {
   orders: MaintenanceOrder[];
@@ -27,6 +32,16 @@ const STATUS_TEXT_STYLE: Record<OrderStatus, string> = {
   'Aguardando Peça': 'text-amber-800',
   Concluída: 'text-emerald-700',
 };
+
+type LookedUpOrder = PublicOrderView | MaintenanceOrder;
+
+function isFullOrder(order: LookedUpOrder): order is MaintenanceOrder {
+  return 'requesterName' in order && Boolean(order.requesterName);
+}
+
+function publicActor(actor: string): string {
+  return actor.replace(/\s*\([^)]*@[^)]*\)\s*/g, ' ').trim();
+}
 
 function parseProtocolParts(protocol?: string | null): {
   year: string;
@@ -55,6 +70,7 @@ export function StatusLookupView({
   onGoToUpdateTab,
   onGoToNewRequest,
 }: StatusLookupViewProps) {
+  const { getIdToken, staffProfile } = useAuth();
   const initialParts = parseProtocolParts(initialProtocol);
 
   const [year, setYear] = useState(initialParts.year);
@@ -62,7 +78,7 @@ export function StatusLookupView({
   const [queriedProtocol, setQueriedProtocol] = useState<string | null>(
     initialProtocol ? initialProtocol.trim().toUpperCase() : null
   );
-  const [lookedUpOrder, setLookedUpOrder] = useState<MaintenanceOrder | null>(
+  const [lookedUpOrder, setLookedUpOrder] = useState<LookedUpOrder | null>(
     () =>
       initialProtocol
         ? orders.find(
@@ -82,8 +98,13 @@ export function StatusLookupView({
       setQueriedProtocol(protocol);
 
       try {
+        // Público recebe a visão mínima; staff autenticado, a completa.
+        const token = staffProfile?.authorized
+          ? await getIdToken().catch(() => null)
+          : null;
         const res = await fetch(
-          `/api/orders/${encodeURIComponent(protocol)}`
+          `/api/orders/${encodeURIComponent(protocol)}`,
+          token ? { headers: { Authorization: `Bearer ${token}` } } : undefined
         );
         if (res.status === 404) {
           const fallback = orders.find((o) => o.protocol === protocol) || null;
@@ -94,7 +115,7 @@ export function StatusLookupView({
         if (res.ok) {
           const json = await res.json();
           if (json.order) {
-            setLookedUpOrder(json.order as MaintenanceOrder);
+            setLookedUpOrder(json.order as LookedUpOrder);
             return;
           }
         }
@@ -117,7 +138,7 @@ export function StatusLookupView({
         setIsSearching(false);
       }
     },
-    [orders]
+    [getIdToken, orders, staffProfile?.authorized]
   );
 
   useEffect(() => {
@@ -180,7 +201,7 @@ export function StatusLookupView({
             Consulta de Status de Manutenção
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            Informe somente o ano e os 4 últimos dígitos do protocolo para acompanhar o andamento e reimprimir a Ordem de Serviço.
+            Informe somente o ano e os 4 últimos dígitos do protocolo para acompanhar o andamento da Ordem de Serviço.
           </p>
         </div>
 
@@ -356,14 +377,16 @@ export function StatusLookupView({
                 <span>Atualizar</span>
               </button>
 
-              <button
-                type="button"
-                onClick={() => onOpenPrint(lookedUpOrder)}
-                className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0F4C81] rounded-md hover:bg-[#0c3c66] whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Versão p/ Impressão</span>
-              </button>
+              {isFullOrder(lookedUpOrder) ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenPrint(lookedUpOrder)}
+                  className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0F4C81] rounded-md hover:bg-[#0c3c66] whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Versão p/ Impressão</span>
+                </button>
+              ) : null}
             </div>
           </div>
 
@@ -431,9 +454,9 @@ export function StatusLookupView({
               </dd>
             </div>
             <div>
-              <dt className="text-slate-500">Solicitante</dt>
-              <dd className="font-semibold text-slate-900">
-                {lookedUpOrder.requesterName}
+              <dt className="text-slate-500">Protocolo</dt>
+              <dd className="font-mono-tabular font-semibold text-slate-900">
+                {lookedUpOrder.protocol}
               </dd>
             </div>
             <div>
@@ -499,12 +522,19 @@ export function StatusLookupView({
                   </span>
                   <p className="text-slate-700 mt-0.5 leading-snug">{evt.note}</p>
                   <div className="text-[11px] text-slate-500 mt-0.5">
-                    Por: {evt.actor}
+                    Por: {publicActor(evt.actor)}
                   </div>
                 </li>
               ))}
             </ol>
           </div>
+
+          {!isFullOrder(lookedUpOrder) ? (
+            <p className="text-xs text-slate-500">
+              A impressão completa da Ordem de Serviço está disponível logo
+              após a abertura da solicitação ou na área restrita da equipe.
+            </p>
+          ) : null}
 
           {/* Protected Status Update Notice */}
           <div className="pt-4 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

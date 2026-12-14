@@ -56,6 +56,33 @@ export interface MaintenanceOrder {
   // Execução
   assignedTechnician: string;
   timeline: TimelineEvent[];
+
+  // Exclusão lógica (staff vê; público recebe 404)
+  deletedAt?: string;
+  deletedBy?: string;
+  deletionReason?: string;
+}
+
+/**
+ * Visão pública mínima da consulta por protocolo (GET /api/orders/:protocol
+ * sem login). Nunca traz solicitante/contato, descrição, série/patrimônio,
+ * supervisor local, notas de acesso nem fabricante/modelo.
+ */
+export interface PublicOrderView {
+  protocol: string;
+  title: string;
+  unit: string;
+  sectorLocation: string;
+  discipline: Discipline;
+  buildingSpecialty?: string;
+  equipmentName?: string;
+  priority: PriorityLevel;
+  status: OrderStatus;
+  assignedTechnician: string;
+  createdAt: string;
+  updatedAt: string;
+  slaTarget: string;
+  timeline: TimelineEvent[];
 }
 
 export interface MaintenanceFormState {

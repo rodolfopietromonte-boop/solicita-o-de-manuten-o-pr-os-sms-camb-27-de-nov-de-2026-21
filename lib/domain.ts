@@ -28,3 +28,177 @@ export function nextProtocol(existing: Iterable<unknown>, year: number): string 
 export function cleanText(value: unknown, max = 2000): string {
   return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
+
+/** Verdadeiro quando o payload foi excluído logicamente (nunca há delete físico). */
+export function isLogicallyDeleted(payload: unknown): boolean {
+  return Boolean(
+    payload &&
+      typeof payload === 'object' &&
+      (payload as Record<string, unknown>).deletedAt
+  );
+}
+
+export interface PublicTimelineEvent {
+  id: string;
+  at: string;
+  status: string;
+  note: string;
+  actor: string;
+}
+
+export interface PublicOrderView {
+  protocol: string;
+  title: string;
+  unit: string;
+  sectorLocation: string;
+  discipline: string;
+  buildingSpecialty?: string;
+  equipmentName?: string;
+  priority: string;
+  status: string;
+  assignedTechnician: string;
+  createdAt: string;
+  updatedAt: string;
+  slaTarget: string;
+  timeline: PublicTimelineEvent[];
+}
+
+/** Remove e-mail entre parênteses do ator da timeline (ex.: "Nome (a@b.c)" -> "Nome"). */
+function publicActor(value: unknown, requesterName?: unknown): string {
+  let actor = cleanText(value, 160)
+    .replace(/\s*\([^)]*@[^)]*\)\s*/g, ' ')
+    .trim();
+  // O evento de abertura tem o solicitante como ator: mascara o nome.
+  const requester = cleanText(requesterName, 160);
+  if (requester && actor.toLowerCase().includes(requester.toLowerCase())) {
+    actor = actor
+      .replace(new RegExp(requester.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), 'Solicitante')
+      .trim();
+  }
+  return actor;
+}
+
+/**
+ * Visão pública mínima de uma OS (consulta por protocolo sem login).
+ * NUNCA inclui solicitante/contato, supervisor local, série/patrimônio,
+ * descrição, notas de acesso nem fabricante/modelo.
+ */
+export function publicOrderView(order: Record<string, any>): PublicOrderView {
+  const view: PublicOrderView = {
+    protocol: cleanText(order?.protocol, 40),
+    title: cleanText(order?.title, 300),
+    unit: cleanText(order?.unit, 200),
+    sectorLocation: cleanText(order?.sectorLocation, 200),
+    discipline: cleanText(order?.discipline, 40),
+    priority: cleanText(order?.priority, 40),
+    status: cleanText(order?.status, 40),
+    assignedTechnician: cleanText(order?.assignedTechnician, 160),
+    createdAt: cleanText(order?.createdAt, 60),
+    updatedAt: cleanText(order?.updatedAt, 60),
+    slaTarget: cleanText(order?.slaTarget, 120),
+    timeline: (Array.isArray(order?.timeline) ? order.timeline : []).map(
+      (event: Record<string, any>) => ({
+        id: cleanText(event?.id, 80),
+        at: cleanText(event?.at, 60),
+        status: cleanText(event?.status, 40),
+        note: cleanText(event?.note, 600),
+        actor: publicActor(event?.actor, order?.requesterName),
+      })
+    ),
+  };
+  const buildingSpecialty = cleanText(order?.buildingSpecialty, 160);
+  if (buildingSpecialty) view.buildingSpecialty = buildingSpecialty;
+  const equipmentName = cleanText(order?.equipmentName, 200);
+  if (equipmentName) view.equipmentName = equipmentName;
+  return view;
+}
+
+export const MAX_PDF_BYTES = 3 * 1024 * 1024;
+
+const BASE64_ALPHABET =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+/** Decodifica os primeiros bytes de um base64 já validado (para o magic %PDF-). */
+function firstBytes(base64: string, count: number): number[] {
+  const bytes: number[] = [];
+  let buffer = 0;
+  let bits = 0;
+  for (const char of base64) {
+    if (char === '=') break;
+    const value = BASE64_ALPHABET.indexOf(char);
+    if (value < 0) break;
+    buffer = (buffer << 6) | value;
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.push((buffer >> bits) & 0xff);
+      if (bytes.length >= count) break;
+    }
+  }
+  return bytes;
+}
+
+/**
+ * Valida um upload de PDF (nome, base64, magic %PDF- e teto de 3 MB
+ * decodificado) antes de enviar ao Google Drive.
+ */
+export function validatePdfUpload(input: {
+  fileName?: unknown;
+  pdfBase64?: unknown;
+}): { ok: true } | { ok: false; error: string } {
+  const fileName = typeof input?.fileName === 'string' ? input.fileName.trim() : '';
+  if (!fileName) return { ok: false, error: 'Informe o nome do arquivo PDF.' };
+  if (fileName.includes('/') || fileName.includes('\\')) {
+    return { ok: false, error: 'Nome de arquivo PDF inválido.' };
+  }
+  if (!/\.pdf$/i.test(fileName) || fileName.length <= 4) {
+    return { ok: false, error: 'O arquivo deve ser um PDF (.pdf).' };
+  }
+
+  const raw = typeof input?.pdfBase64 === 'string' ? input.pdfBase64 : '';
+  const base64 = raw
+    .replace(/^data:[^;]+;base64,/i, '')
+    .replace(/\s+/g, '');
+  if (!base64) return { ok: false, error: 'Conteúdo PDF em base64 está vazio.' };
+  if (
+    base64.length % 4 !== 0 ||
+    !/^[A-Za-z0-9+/]+={0,2}$/.test(base64)
+  ) {
+    return { ok: false, error: 'Conteúdo PDF em base64 inválido.' };
+  }
+
+  const padding = base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0;
+  const decodedSize = (base64.length / 4) * 3 - padding;
+  if (decodedSize > MAX_PDF_BYTES) {
+    return { ok: false, error: 'O PDF excede o tamanho máximo de 3 MB.' };
+  }
+
+  const magic = firstBytes(base64, 5);
+  const expected = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
+  if (magic.length < 5 || expected.some((byte, i) => magic[i] !== byte)) {
+    return { ok: false, error: 'O conteúdo enviado não é um PDF válido.' };
+  }
+
+  return { ok: true };
+}
+
+/**
+ * Rate limiter puro (janela deslizante em memória, por chave).
+ * check(key, now) retorna true e consome uma vaga, ou false se estourou.
+ */
+export function createRateLimiter(options: { limit: number; windowMs: number }) {
+  const hits = new Map<string, number[]>();
+  return {
+    check(key: string, now: number = Date.now()): boolean {
+      const cutoff = now - options.windowMs;
+      const recent = (hits.get(key) || []).filter((at) => at > cutoff);
+      if (recent.length >= options.limit) {
+        hits.set(key, recent);
+        return false;
+      }
+      recent.push(now);
+      hits.set(key, recent);
+      return true;
+    },
+  };
+}

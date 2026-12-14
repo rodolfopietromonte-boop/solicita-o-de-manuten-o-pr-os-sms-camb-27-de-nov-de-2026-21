@@ -142,8 +142,8 @@ export function CIWorkspace() {
       setHistory((previous) => [entry, ...previous.filter((item) => item.data.numeroCI !== data.numeroCI)].slice(0, 500));
       try { localStorage.setItem(STORAGE_LAST_NUM_KEY, JSON.stringify(data.numeroCI)); } catch { /* storage may be unavailable */ }
 
+      const token = await getIdToken().catch(() => null);
       try {
-        const token = await getIdToken();
         if (token) {
           const saveRes = await fetch('/api/cis', {
             method: 'POST',
@@ -172,6 +172,7 @@ export function CIWorkspace() {
           documentType: 'ci',
           numeroCI: data.numeroCI,
           unit: data.proprioPublico,
+          token,
         });
         setDriveSync({
           status: 'success',
@@ -289,30 +290,6 @@ export function CIWorkspace() {
     } catch {
       setHistoryError('Não foi possível excluir a C.I. do histórico compartilhado.');
       void fetchHistory();
-    }
-  };
-
-  const handleClearAllHistory = async () => {
-    try {
-      const token = await getIdToken();
-      if (!token) return;
-      const res = await fetch('/api/cis', {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (res.ok) {
-        setHistory([]);
-        try {
-          localStorage.removeItem(STORAGE_HISTORY_KEY);
-          localStorage.removeItem(STORAGE_LAST_NUM_KEY);
-        } catch {
-          // ignore
-        }
-      } else {
-        setHistoryError('Não foi possível limpar o histórico compartilhado.');
-      }
-    } catch {
-      setHistoryError('Falha de comunicação ao limpar o histórico compartilhado.');
     }
   };
 
@@ -464,7 +441,7 @@ export function CIWorkspace() {
         </>
       ) : null}
       {activeTab === 'units' ? <div className="no-print"><UnitsManager units={units} onAddUnit={saveUnit} onDeleteUnit={(id) => setUnits((previous) => previous.filter((unit) => unit.id !== id))} onUseUnit={(unit) => { setCiData((previous) => ({ ...previous, proprioPublico: unit.name, enderecoCompleto: unit.address, responsavel: unit.defaultResponsible || previous.responsavel })); setActiveTab('editor'); }}/></div> : null}
-      {activeTab === 'history' ? <div className="no-print"><HistoryView history={history} isLoading={isLoadingHistory} historyError={historyError} ecigaStatus={ecigaStatus} onRefresh={() => void fetchHistory()} onClearAll={() => void handleClearAllHistory()} onLoadItem={loadHistory} onDownloadItem={(item) => void handleDownload(item.data)} onUpdateEciga={handleUpdateEciga} onDeleteItem={(id) => void handleDeleteHistory(id)} onStartNew={() => setActiveTab('editor')}/></div> : null}
+      {activeTab === 'history' ? <div className="no-print"><HistoryView history={history} isLoading={isLoadingHistory} historyError={historyError} ecigaStatus={ecigaStatus} onRefresh={() => void fetchHistory()} onLoadItem={loadHistory} onDownloadItem={(item) => void handleDownload(item.data)} onUpdateEciga={handleUpdateEciga} onDeleteItem={(id) => void handleDeleteHistory(id)} onStartNew={() => setActiveTab('editor')}/></div> : null}
     </div>
   );
 }

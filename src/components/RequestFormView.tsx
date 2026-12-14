@@ -217,14 +217,47 @@ export function RequestFormView({
   const accentBg = isPredial ? 'bg-[#146C2E]' : 'bg-[#0f4f22]';
   const accentText = isPredial ? 'text-[#146C2E]' : 'text-[#0f4f22]';
 
-  // Counts for Dual Front cards
+  // Counts for Dual Front cards. Público não recebe a lista de OS:
+  // as contagens vêm de GET /api/orders/public-summary. Com lista
+  // (staff logado), conta localmente. Avisos de duplicidade por sala
+  // abaixo só funcionam com a lista (staff); p/ público ficam vazios.
+  const [publicSummary, setPublicSummary] = useState<{
+    predialOpen: number;
+    medicoOpen: number;
+  } | null>(null);
+  useEffect(() => {
+    if (orders.length > 0) return;
+    let cancelled = false;
+    fetch('/api/orders/public-summary')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!cancelled && json) {
+          setPublicSummary({
+            predialOpen: Number(json.predialOpen) || 0,
+            medicoOpen: Number(json.medicoOpen) || 0,
+          });
+        }
+      })
+      .catch(() => {
+        // Cards ficam em zero se a contagem pública falhar.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [orders.length]);
   const predialOpenCount = useMemo(
-    () => orders.filter((o) => o.discipline === 'predial' && o.status !== 'Concluída').length,
-    [orders]
+    () =>
+      orders.length > 0
+        ? orders.filter((o) => o.discipline === 'predial' && o.status !== 'Concluída').length
+        : publicSummary?.predialOpen ?? 0,
+    [orders, publicSummary]
   );
   const medicoOpenCount = useMemo(
-    () => orders.filter((o) => o.discipline === 'equipamento_medico' && o.status !== 'Concluída').length,
-    [orders]
+    () =>
+      orders.length > 0
+        ? orders.filter((o) => o.discipline === 'equipamento_medico' && o.status !== 'Concluída').length
+        : publicSummary?.medicoOpen ?? 0,
+    [orders, publicSummary]
   );
 
   // Filtered rooms for Predial

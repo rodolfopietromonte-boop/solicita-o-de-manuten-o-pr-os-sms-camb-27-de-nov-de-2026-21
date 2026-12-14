@@ -10,7 +10,7 @@ import { useAuth } from './contexts/AuthContext';
 import type { MaintenanceOrder } from './types/maintenance';
 
 export default function App() {
-  const { staffProfile } = useAuth();
+  const { staffProfile, getIdToken } = useAuth();
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('request');
   const [orders, setOrders] = useState<MaintenanceOrder[]>([]);
   const [isLoadingOrders, setIsLoadingOrders] = useState(false);
@@ -19,20 +19,35 @@ export default function App() {
   const [justSubmitted, setJustSubmitted] = useState(false);
   const [focusedStatusProtocol, setFocusedStatusProtocol] = useState<string | null>(null);
 
+  // A lista completa de OS é restrita: só busca com token de staff e
+  // limpa a lista ao deslogar (público usa public-summary/consulta mínima).
   const fetchOrders = useCallback(async () => {
+    if (!staffProfile?.authorized) {
+      setOrders([]);
+      return;
+    }
     setIsLoadingOrders(true);
     try {
-      const res = await fetch('/api/orders');
+      const token = await getIdToken();
+      if (!token) {
+        setOrders([]);
+        return;
+      }
+      const res = await fetch('/api/orders', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
       if (res.ok) {
         const json = await res.json();
         setOrders(Array.isArray(json.orders) ? json.orders : []);
+      } else if (res.status === 401) {
+        setOrders([]);
       }
     } catch {
       // Keep current list on transient network failure
     } finally {
       setIsLoadingOrders(false);
     }
-  }, []);
+  }, [getIdToken, staffProfile?.authorized]);
 
   useEffect(() => {
     void fetchOrders();
