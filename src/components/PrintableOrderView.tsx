@@ -609,6 +609,9 @@ export function PrintableOrderView({
 
         <footer className="print-footer mt-3 pt-2 border-t border-[#475569] text-center text-[10px] text-[#334155]">
           <div>
+            <strong>Prefeitura Municipal de Cambé · CNPJ 75.732.057/0001-84</strong>
+          </div>
+          <div>
             <strong>Av. Inglaterra, 1144 | Centro | Cambé – PR | CEP 86181-000 | Fone: (43) 3174-0224</strong>
           </div>
           <div className="mt-0.5 flex flex-wrap items-center justify-center gap-x-3">

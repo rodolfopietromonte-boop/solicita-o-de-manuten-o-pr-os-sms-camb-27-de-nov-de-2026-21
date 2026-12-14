@@ -26,6 +26,9 @@ function drawFooter(doc: jsPDF) {
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(9.5);
   doc.setTextColor(20, 20, 20);
+  doc.text('Prefeitura Municipal de Cambé · CNPJ 75.732.057/0001-84', 105, 269, {
+    align: 'center',
+  });
   doc.text('Av. Inglaterra, 1144 | Centro | Cambé – PR | CEP 86181-000 | Fone: (43) 3174-2770', 105, 275, {
     align: 'center',
   });
@@ -57,6 +60,8 @@ function drawHeader(doc: jsPDF, headerImgDataUrl: string | null) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(11);
     doc.text('Secretaria Municipal de Saúde Pública', 105, 29, { align: 'center' });
+    doc.setFontSize(9.5);
+    doc.text('CNPJ 75.732.057/0001-84', 105, 35, { align: 'center' });
   }
 }
 

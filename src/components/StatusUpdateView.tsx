@@ -17,7 +17,6 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { ORDER_STATUS_STEPS } from '../data/catalog';
 import { MASTER_ADMIN_EMAIL } from '../lib/supabase';
-import { recordStatusAudit } from '../lib/firebase';
 import type {
   Discipline,
   MaintenanceOrder,
@@ -321,18 +320,7 @@ export function StatusUpdateView({
 
       onOrderUpdated(json.order);
 
-      if (user.email_confirmed_at) {
-        void recordStatusAudit({
-          uid: user.id,
-          email: user.email || '',
-          protocol: selectedOrder.protocol,
-          status: nextStatus,
-          assignedTechnician: resolvedTechnician,
-          note: resolvedNote,
-        }).catch(() => {
-          // Non-blocking audit sync
-        });
-      }
+      // Auditoria é server-side (maintenance_audit via API).
 
       setTechNote('');
       setUpdateMsg(

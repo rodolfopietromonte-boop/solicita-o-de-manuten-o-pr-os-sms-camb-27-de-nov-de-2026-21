@@ -8,7 +8,6 @@ interface HistoryViewProps {
   historyError?: string | null;
   ecigaStatus?: Record<string, 'saving' | 'saved' | 'error'>;
   onRefresh?: () => void;
-  onClearAll?: () => void;
   onLoadItem: (item: SavedCIHistoryItem, asNewIncrement?: boolean) => void;
   onDownloadItem: (item: SavedCIHistoryItem) => void;
   onUpdateEciga: (id: string, value: string, immediate?: boolean) => void;
@@ -22,7 +21,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
   historyError = null,
   ecigaStatus = {},
   onRefresh,
-  onClearAll,
   onLoadItem,
   onDownloadItem,
   onUpdateEciga,
@@ -62,21 +60,6 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
                 Atualizar
-              </button>
-            ) : null}
-            {onClearAll && history.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => {
-                  if (window.confirm('Deseja apagar todas as C.I.s do histórico compartilhado para começar do zero?')) {
-                    onClearAll();
-                  }
-                }}
-                disabled={isLoading}
-                className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100 disabled:opacity-60 cursor-pointer"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                Limpar tudo
               </button>
             ) : null}
             <div className="relative flex-1 sm:w-72">

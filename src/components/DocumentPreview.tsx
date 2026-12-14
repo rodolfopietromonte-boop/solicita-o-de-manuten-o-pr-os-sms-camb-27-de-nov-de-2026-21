@@ -37,6 +37,7 @@ function OfficialHeader() {
 function OfficialFooter() {
   return (
     <footer className="w-full pt-4 mt-auto text-center text-[9.5pt] font-semibold text-gray-900 leading-[1.45]">
+      <div>Prefeitura Municipal de Cambé · CNPJ 75.732.057/0001-84</div>
       <div>Av. Inglaterra, 1144 | Centro | Cambé – PR | CEP 86181-000 | Fone: (43) 3174-2770</div>
       <div>e-mail: manutencaosaude@cambe.pr.gov.br | site: www.cambe.pr.gov.br</div>
     </footer>
