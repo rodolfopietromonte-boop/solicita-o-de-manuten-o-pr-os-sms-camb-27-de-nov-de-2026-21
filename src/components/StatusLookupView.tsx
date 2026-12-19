@@ -19,6 +19,7 @@ interface StatusLookupViewProps {
   orders: MaintenanceOrder[];
   isLoading: boolean;
   initialProtocol?: string | null;
+  onProtocolChange?: (protocol: string | null) => void;
   onRefresh: () => void;
   onOpenPrint: (order: MaintenanceOrder) => void;
   onGoToUpdateTab: (protocol: string) => void;
@@ -65,6 +66,7 @@ export function StatusLookupView({
   orders,
   isLoading,
   initialProtocol,
+  onProtocolChange,
   onRefresh,
   onOpenPrint,
   onGoToUpdateTab,
@@ -96,6 +98,7 @@ export function StatusLookupView({
       setNotFoundProtocol(null);
       setFormError(null);
       setQueriedProtocol(protocol);
+      onProtocolChange?.(protocol);
 
       try {
         // Público recebe a visão mínima; staff autenticado, a completa.
@@ -123,7 +126,9 @@ export function StatusLookupView({
           orders.find((o) => o.protocol === protocol) || null;
         setLookedUpOrder(fallback);
         if (!fallback) {
-          setNotFoundProtocol(protocol);
+          setFormError(
+            `Não foi possível consultar o protocolo no servidor (HTTP ${res.status}). Tente novamente em instantes.`
+          );
         }
       } catch {
         const fallback =
@@ -131,14 +136,14 @@ export function StatusLookupView({
         setLookedUpOrder(fallback);
         if (!fallback) {
           setFormError(
-            'Não foi possível consultar o protocolo no momento. Tente novamente.'
+            'Não foi possível consultar o protocolo no momento. Verifique sua conexão e tente novamente.'
           );
         }
       } finally {
         setIsSearching(false);
       }
     },
-    [getIdToken, orders, staffProfile?.authorized]
+    [getIdToken, orders, staffProfile?.authorized, onProtocolChange]
   );
 
   useEffect(() => {
@@ -186,6 +191,7 @@ export function StatusLookupView({
     setLookedUpOrder(null);
     setNotFoundProtocol(null);
     setFormError(null);
+    onProtocolChange?.(null);
   };
 
   const previewProtocol = `OS-${year.padEnd(4, '_').slice(0, 4)}-${(
@@ -247,10 +253,10 @@ export function StatusLookupView({
               value={lastFourDigits}
               onChange={(e) => {
                 const raw = e.target.value.trim().toUpperCase();
-                const fullMatch = raw.match(/OS-(\d{4})-(\d{4})/);
+                const fullMatch = raw.match(/OS-(\d{4})-(\d{1,4})/);
                 if (fullMatch) {
                   setYear(fullMatch[1]);
-                  setLastFourDigits(fullMatch[2]);
+                  setLastFourDigits(fullMatch[2].padStart(4, '0'));
                 } else {
                   setLastFourDigits(raw.replace(/\D/g, '').slice(0, 4));
                 }

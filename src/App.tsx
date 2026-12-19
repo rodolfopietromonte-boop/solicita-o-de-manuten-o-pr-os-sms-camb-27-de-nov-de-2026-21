@@ -1,13 +1,26 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { PrintableOrderView } from './components/PrintableOrderView';
-import { DashboardView } from './components/DashboardView';
-import { CIWorkspace } from './components/CIWorkspace';
 import { RequestFormView } from './components/RequestFormView';
 import { StatusLookupView } from './components/StatusLookupView';
 import { StatusUpdateView } from './components/StatusUpdateView';
 import { TopBar, type WorkspaceTab } from './components/TopBar';
 import { useAuth } from './contexts/AuthContext';
 import type { MaintenanceOrder } from './types/maintenance';
+
+const DashboardView = lazy(() =>
+  import('./components/DashboardView').then((m) => ({ default: m.DashboardView }))
+);
+const CIWorkspace = lazy(() =>
+  import('./components/CIWorkspace').then((m) => ({ default: m.CIWorkspace }))
+);
+
+function TabLoadingFallback() {
+  return (
+    <div className="bg-white border border-slate-200 rounded-xl p-8 text-center text-xs text-slate-500">
+      Carregando módulo...
+    </div>
+  );
+}
 
 export default function App() {
   const { staffProfile, getIdToken } = useAuth();
@@ -18,6 +31,17 @@ export default function App() {
   const [printableOrder, setPrintableOrder] = useState<MaintenanceOrder | null>(null);
   const [justSubmitted, setJustSubmitted] = useState(false);
   const [focusedStatusProtocol, setFocusedStatusProtocol] = useState<string | null>(null);
+  const [ciSourceOrder, setCiSourceOrder] = useState<MaintenanceOrder | null>(null);
+  const processedDeepLinkRef = useRef(false);
+
+  // Redirect away from restricted or empty tabs on logout / state change
+  useEffect(() => {
+    if ((activeTab === 'dashboard' || activeTab === 'ci') && !staffProfile?.authorized) {
+      setActiveTab('update');
+    } else if (activeTab === 'print' && !printableOrder) {
+      setActiveTab('request');
+    }
+  }, [activeTab, staffProfile?.authorized, printableOrder]);
 
   // A lista completa de OS é restrita: só busca com token de staff e
   // limpa a lista ao deslogar (público usa public-summary/consulta mínima).
@@ -53,14 +77,18 @@ export default function App() {
     void fetchOrders();
   }, [fetchOrders]);
 
-  // Deep-link from QR Code (?os=OS-2026-XXXX)
+  // Deep-link from QR Code (?os=OS-2026-XXXX) — process once and clean query param
   useEffect(() => {
+    if (processedDeepLinkRef.current) return;
     try {
-      const params = new URLSearchParams(window.location.search);
-      const osParam = params.get('os')?.trim().toUpperCase();
+      const url = new URL(window.location.href);
+      const osParam = url.searchParams.get('os')?.trim().toUpperCase();
       if (osParam) {
+        processedDeepLinkRef.current = true;
         setFocusedStatusProtocol(osParam);
         setActiveTab(staffProfile?.authorized ? 'update' : 'status');
+        url.searchParams.delete('os');
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash);
       }
     } catch {
       // Ignore invalid URL search params
@@ -70,6 +98,7 @@ export default function App() {
   const handleOrderCreated = (newOrder: MaintenanceOrder) => {
     setOrders((prev) => [newOrder, ...prev]);
     setPrintableOrder(newOrder);
+    setFocusedStatusProtocol(newOrder.protocol);
     setJustSubmitted(true);
     setActiveTab('print');
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -119,9 +148,6 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={(tab) => {
           setActiveTab(tab);
-          if (tab !== 'status' && tab !== 'update') {
-            setFocusedStatusProtocol(null);
-          }
         }}
         totalOrders={orders.length}
         hasPrintableOrder={Boolean(printableOrder)}
@@ -143,6 +169,7 @@ export default function App() {
             orders={orders}
             isLoading={isLoadingOrders}
             initialProtocol={focusedStatusProtocol}
+            onProtocolChange={setFocusedStatusProtocol}
             onRefresh={() => void fetchOrders()}
             onOpenPrint={handleOpenPrintForOrder}
             onGoToUpdateTab={(protocol) => handleGoToUpdate(protocol)}
@@ -157,20 +184,34 @@ export default function App() {
             initialProtocol={focusedStatusProtocol}
             onRefresh={() => void fetchOrders()}
             onOpenPrint={handleOpenPrintForOrder}
+            onGenerateCI={(order) => {
+              setCiSourceOrder(order);
+              setActiveTab('ci');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             onOrderUpdated={handleOrderUpdated}
             onOrderDeleted={handleOrderDeleted}
           />
         ) : null}
 
         {activeTab === 'dashboard' && staffProfile?.authorized ? (
-          <DashboardView
-            orders={orders}
-            isLoading={isLoadingOrders}
-            onOpenOrder={(protocol) => handleGoToUpdate(protocol)}
-          />
+          <Suspense fallback={<TabLoadingFallback />}>
+            <DashboardView
+              orders={orders}
+              isLoading={isLoadingOrders}
+              onOpenOrder={(protocol) => handleGoToUpdate(protocol)}
+            />
+          </Suspense>
         ) : null}
 
-        {activeTab === 'ci' && staffProfile?.authorized ? <CIWorkspace /> : null}
+        {activeTab === 'ci' && staffProfile?.authorized ? (
+          <Suspense fallback={<TabLoadingFallback />}>
+            <CIWorkspace
+              sourceOrder={ciSourceOrder}
+              onClearSourceOrder={() => setCiSourceOrder(null)}
+            />
+          </Suspense>
+        ) : null}
 
         {activeTab === 'print' && printableOrder ? (
           <PrintableOrderView

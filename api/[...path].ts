@@ -74,15 +74,35 @@ async function audit(
   }
 }
 
+const PAGE_SIZE = 1000;
+
+async function fetchAllRows<T>(
+  fetchPage: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: any }>
+): Promise<{ data: T[]; error: any }> {
+  const results: T[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await fetchPage(from, from + PAGE_SIZE - 1);
+    if (error) return { data: results, error };
+    const batch = data || [];
+    results.push(...batch);
+    if (batch.length < PAGE_SIZE) break;
+  }
+  return { data: results, error: null };
+}
+
 /** OS ativas (sem as excluídas logicamente e sem o fallback de C.I.s). */
 async function orders() {
-  const { data, error } = await db!
-    .from('maintenance_orders')
-    .select('protocol, payload')
-    .not('protocol', 'like', 'CI-HIST-%')
-    .order('created_at', { ascending: false });
+  const { data, error } = await fetchAllRows<{ protocol: string; payload: Record<string, any> }>(
+    (from, to) =>
+      db!
+        .from('maintenance_orders')
+        .select('protocol, payload')
+        .not('protocol', 'like', 'CI-HIST-%')
+        .order('created_at', { ascending: false })
+        .range(from, to)
+  );
   if (error) throw error;
-  return (data || [])
+  return data
     .filter((row) => !String(row.protocol || '').startsWith('CI-HIST-') && Boolean(row.payload?.protocol))
     .map((row) => row.payload as Record<string, any>)
     .filter((order) => !isLogicallyDeleted(order));
@@ -90,12 +110,16 @@ async function orders() {
 
 /** Todos os protocolos já usados (incl. excluídos), p/ nunca reusar número. */
 async function allProtocols(): Promise<string[]> {
-  const { data, error } = await db!
-    .from('maintenance_orders')
-    .select('protocol')
-    .not('protocol', 'like', 'CI-HIST-%');
+  const { data, error } = await fetchAllRows<{ protocol: string }>((from, to) =>
+    db!
+      .from('maintenance_orders')
+      .select('protocol')
+      .not('protocol', 'like', 'CI-HIST-%')
+      .order('protocol', { ascending: true })
+      .range(from, to)
+  );
   if (error) throw error;
-  return (data || []).map((row) => String(row.protocol || ''));
+  return data.map((row) => String(row.protocol || ''));
 }
 
 async function findOrder(protocol: string): Promise<Record<string, any> | null> {
@@ -121,19 +145,24 @@ function isMissingTableError(error: { code?: string; message?: string } | null):
  * quando a tabela ainda não existe. Escrita nova prefere maintenance_cis.
  */
 async function listCisRaw(): Promise<Record<string, any>[]> {
-  const primary = await db!.from('maintenance_cis').select('payload').order('saved_at', { ascending: false });
+  const primary = await fetchAllRows<{ payload: Record<string, any> }>((from, to) =>
+    db!.from('maintenance_cis').select('payload').order('saved_at', { ascending: false }).range(from, to)
+  );
   if (!primary.error) {
-    return (primary.data || []).map((row) => row.payload as Record<string, any>);
+    return primary.data.map((row) => row.payload as Record<string, any>);
   }
   if (!isMissingTableError(primary.error)) throw primary.error;
 
-  const fallback = await db!
-    .from('maintenance_orders')
-    .select('payload')
-    .like('protocol', `${CI_PREFIX}%`)
-    .order('created_at', { ascending: false });
+  const fallback = await fetchAllRows<{ payload: Record<string, any> }>((from, to) =>
+    db!
+      .from('maintenance_orders')
+      .select('payload')
+      .like('protocol', `${CI_PREFIX}%`)
+      .order('created_at', { ascending: false })
+      .range(from, to)
+  );
   if (fallback.error) throw fallback.error;
-  return (fallback.data || [])
+  return fallback.data
     .map((row) => row.payload as Record<string, any>)
     .sort((a, b) => new Date(b.savedAt || 0).getTime() - new Date(a.savedAt || 0).getTime());
 }

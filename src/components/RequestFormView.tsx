@@ -332,10 +332,17 @@ export function RequestFormView({
   };
 
   const handleSelectEquipment = (eq: SearchableMedicalEquipment) => {
+    const prevChips = selectedEquip.symptoms || [];
     setSelectedEquip(eq);
     setMedicoSector(eq.sectors[0] || UBS_UPA_ROOMS[0].name);
     setPriority(eq.defaultPriority);
-    setSymptomText(eq.symptoms[0] || '');
+    setSymptomText((prev) => {
+      const trimmed = prev.trim();
+      if (!trimmed || prevChips.includes(trimmed)) {
+        return eq.symptoms[0] || '';
+      }
+      return prev;
+    });
   };
 
   const handleVoiceDictation = () => {
@@ -398,7 +405,12 @@ export function RequestFormView({
   const handleQuickProtocolSubmit = (e: FormEvent) => {
     e.preventDefault();
     const cleaned = quickProtocol.trim().toUpperCase();
-    if (!cleaned || !onGoToStatus) return;
+    if (!cleaned) {
+      setSubmitError('Digite ou cole um protocolo para rastrear (ex.: OS-2026-0001).');
+      return;
+    }
+    if (!onGoToStatus) return;
+    setSubmitError(null);
     onGoToStatus(cleaned);
   };
 
@@ -409,6 +421,16 @@ export function RequestFormView({
     if (!requesterName.trim()) {
       setEditingProfile(true);
       setSubmitError('Informe seu nome no bloco de identificação no topo antes de enviar.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    if (!symptomText.trim()) {
+      setSubmitError(
+        isPredial
+          ? 'Descreva o problema ou selecione um atalho rápido no Passo 3 antes de enviar.'
+          : 'Descreva o sintoma ou selecione um atalho rápido antes de enviar.'
+      );
       return;
     }
 
@@ -1220,7 +1242,7 @@ export function RequestFormView({
                     }`}
                   >
                     <div className="text-xs font-bold text-slate-900">{p.level}</div>
-                    <div className="text-[10.5px] text-slate-500 line-clamp-1">{p.hint}</div>
+                    <div className="text-[10.5px] text-slate-500 leading-snug">{p.hint}</div>
                   </button>
                 ))}
               </div>
@@ -1268,7 +1290,7 @@ export function RequestFormView({
         </div>
 
         {/* Right Sidebar: Summary + Recent Orders */}
-        <aside className="lg:col-span-4 space-y-4">
+        <aside className="lg:col-span-4 space-y-4 lg:sticky lg:top-20 self-start">
           <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-3 shadow-2xs">
             <div className={`text-xs font-bold uppercase tracking-wider ${accentText}`}>
               Resumo da Solicitação
