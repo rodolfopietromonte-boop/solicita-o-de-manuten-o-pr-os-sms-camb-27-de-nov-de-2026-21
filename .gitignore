@@ -16,3 +16,8 @@ public/assets/aistudio/
 *.db
 *.xlsx
 *.csv
+android/build/
+*.apk
+*.aab
+*.jks
+*.keystore
