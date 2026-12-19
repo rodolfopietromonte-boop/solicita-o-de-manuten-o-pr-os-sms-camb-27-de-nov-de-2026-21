@@ -8,6 +8,7 @@ import {
   isValidProtocol,
   nextProtocol,
   publicOrderView,
+  sanitizeOrderPhotos,
   slaTarget as sla,
   validatePdfUpload,
 } from '../lib/domain.js';
@@ -427,7 +428,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         assetTag: discipline === 'equipamento_medico' ? clean(b.assetTag, 120) : undefined,
         equipmentCondition: discipline === 'equipamento_medico' ? clean(b.equipmentCondition, 160) : undefined,
         hasBackupUnit: discipline === 'equipamento_medico' ? clean(b.hasBackupUnit, 40) : undefined,
-        priority, title, description, accessNotes: clean(b.accessNotes, 300), assignedTechnician: 'Aguardando designação',
+        priority, title, description, accessNotes: clean(b.accessNotes, 300),
+        photos: sanitizeOrderPhotos(b.photos),
+        assignedTechnician: 'Aguardando designação',
         timeline: [{ id: `evt-${crypto.randomUUID()}`, at: now, status: 'Recebida', actor: requesterName, note: `Solicitação aberta via Central de Manutenção (${discipline === 'predial' ? 'Manutenção Predial' : 'Equipamentos Médicos'}).` }],
       };
       for (let attempt = 0; attempt < 5; attempt += 1) {
@@ -552,6 +555,80 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.json({ deleted: true, id, cis });
       }
       if (path === '/admin/me' && req.method === 'GET') return res.json({ authorized: true, ...staffProfile });
+      if (path === '/admin/audit' && req.method === 'GET') {
+        if (!staffProfile.isMaster) return res.status(403).json({ error: 'Apenas o usuário master pode consultar a auditoria.' });
+        const { data, error } = await db
+          .from('maintenance_audit')
+          .select('id,created_at,action,actor,entity,entity_id,detail')
+          .order('created_at', { ascending: false })
+          .limit(100);
+        if (error) {
+          if (error.code === 'PGRST205' || error.code === '42P01') {
+            return res.json({ logs: [], tableMissing: true });
+          }
+          throw error;
+        }
+        return res.json({ logs: data || [], tableMissing: false });
+      }
+      if (path === '/admin/deleted' && req.method === 'GET') {
+        if (!staffProfile.isMaster) return res.status(403).json({ error: 'Apenas o usuário master pode visualizar registros excluídos.' });
+        const { data: orderRows, error: ordErr } = await fetchAllRows<{ protocol: string; payload: Record<string, any> }>(
+          (from, to) =>
+            db!
+              .from('maintenance_orders')
+              .select('protocol, payload')
+              .not('protocol', 'like', 'CI-HIST-%')
+              .order('created_at', { ascending: false })
+              .range(from, to)
+        );
+        if (ordErr) throw ordErr;
+        const deletedOrders = orderRows
+          .filter((row) => !String(row.protocol || '').startsWith('CI-HIST-') && Boolean(row.payload?.protocol))
+          .map((row) => row.payload as Record<string, any>)
+          .filter((o) => isLogicallyDeleted(o));
+        const deletedCis = (await listCisRaw()).filter((ci) => isLogicallyDeleted(ci));
+        return res.json({ orders: deletedOrders, cis: deletedCis });
+      }
+      const restoreOrder = path.match(/^\/admin\/orders\/([^/]+)\/restore$/);
+      if (restoreOrder && req.method === 'POST') {
+        if (!staffProfile.isMaster) return res.status(403).json({ error: 'Apenas o usuário master pode restaurar ordens.' });
+        const protocol = decodeURIComponent(restoreOrder[1]).trim().toUpperCase();
+        const order = isValidProtocol(protocol) ? await findOrder(protocol) : null;
+        if (!order) return res.status(404).json({ error: 'Ordem de Serviço não encontrada.' });
+        if (!isLogicallyDeleted(order)) return res.json({ order });
+        const now = stamp();
+        delete order.deletedAt;
+        delete order.deletedBy;
+        delete order.deletionReason;
+        order.updatedAt = now;
+        order.timeline = Array.isArray(order.timeline) ? order.timeline : [];
+        order.timeline.push({
+          id: `evt-${crypto.randomUUID()}`,
+          at: now,
+          status: ORDER_STATUSES.includes(order.status) ? order.status : 'Recebida',
+          actor: `${staffProfile.name} (${staffProfile.email})`,
+          note: 'OS restaurada pelo Usuário Master.',
+        });
+        const { error: updateError } = await db.from('maintenance_orders').update({ payload: order }).eq('protocol', protocol);
+        if (updateError) throw updateError;
+        await audit('order_restored', staffProfile.email, 'order', protocol, {});
+        return res.json({ order });
+      }
+      const restoreCi = path.match(/^\/admin\/cis\/([^/]+)\/restore$/);
+      if (restoreCi && req.method === 'POST') {
+        if (!staffProfile.isMaster) return res.status(403).json({ error: 'Apenas o usuário master pode restaurar C.I.s.' });
+        const id = decodeURIComponent(restoreCi[1]);
+        const allCis = await listCisRaw();
+        const current = allCis.find((item) => item.id === id || item.data?.numeroCI === id);
+        if (!current) return res.status(404).json({ error: 'C.I. não encontrada.' });
+        const restored = { ...current };
+        delete restored.deletedAt;
+        delete restored.deletedBy;
+        delete restored.deletionReason;
+        await persistCi(restored);
+        await audit('ci_restored', staffProfile.email, 'ci', clean(restored.data?.numeroCI, 60) || id, { id: restored.id });
+        return res.json({ item: restored });
+      }
       if (path === '/admin/staff' && req.method === 'GET') {
         if (!staffProfile.isMaster) return res.status(403).json({ error: 'Apenas o usuário master pode gerenciar a equipe.' });
         return res.json({ staff: await staffList() });

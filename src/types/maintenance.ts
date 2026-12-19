@@ -17,6 +17,12 @@ export interface TimelineEvent {
   note: string;
 }
 
+export interface OrderPhoto {
+  id: string;
+  name: string;
+  dataUrl: string;
+}
+
 export interface MaintenanceOrder {
   protocol: string;
   createdAt: string;
@@ -52,6 +58,7 @@ export interface MaintenanceOrder {
   title: string;
   description: string;
   accessNotes: string;
+  photos?: OrderPhoto[];
 
   // Execução
   assignedTechnician: string;
@@ -116,4 +123,5 @@ export interface MaintenanceFormState {
   title: string;
   description: string;
   accessNotes: string;
+  photos?: OrderPhoto[];
 }

@@ -3,10 +3,13 @@ import assert from 'node:assert/strict';
 import {
   cleanText,
   createRateLimiter,
+  getSlaStatus,
   isLogicallyDeleted,
   isValidProtocol,
   nextProtocol,
   publicOrderView,
+  sanitizeOrderPhotos,
+  slaHoursForPriority,
   slaTarget,
   validatePdfUpload,
 } from '../lib/domain.ts';
@@ -210,4 +213,32 @@ test('createRateLimiter limita por chave na janela deslizante', () => {
   assert.equal(limiter.check('ip-a', 1101), true);
   assert.equal(limiter.check('ip-a', 1201), true);
   assert.equal(limiter.check('ip-a', 1250), false);
+});
+
+test('slaHoursForPriority e getSlaStatus calculam vencimento corretamente', () => {
+  assert.equal(slaHoursForPriority('Emergência'), 2);
+  assert.equal(slaHoursForPriority('Alta'), 24);
+  assert.equal(slaHoursForPriority('Normal'), 48);
+  assert.equal(slaHoursForPriority('Baixa'), 72);
+
+  const opened = new Date(2026, 11, 19, 10, 0).getTime();
+  assert.equal(getSlaStatus('19/12/2026 10:00', 'Emergência', 'Concluída', opened + 5 * 3600_000).state, 'completed');
+  assert.equal(getSlaStatus('19/12/2026 10:00', 'Emergência', 'Recebida', opened + 30 * 60_000).state, 'ok');
+  assert.equal(getSlaStatus('19/12/2026 10:00', 'Emergência', 'Recebida', opened + 90 * 60_000).state, 'warning');
+  assert.equal(getSlaStatus('19/12/2026 10:00', 'Emergência', 'Recebida', opened + 4 * 3600_000).state, 'overdue');
+});
+
+test('sanitizeOrderPhotos aceita até 3 imagens válidas e rejeita inválidas', () => {
+  const valid = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+  const input = [
+    { id: '1', name: 'a.jpg', dataUrl: valid },
+    { id: '2', name: 'bad.svg', dataUrl: 'data:image/svg+xml;base64,PHN2Zz4=' },
+    { id: '3', name: 'b.jpg', dataUrl: valid },
+    { id: '4', name: 'c.jpg', dataUrl: valid },
+    { id: '5', name: 'extra.jpg', dataUrl: valid },
+  ];
+  const out = sanitizeOrderPhotos(input);
+  assert.equal(out?.length, 3);
+  assert.equal(out?.[0].name, 'a.jpg');
+  assert.equal(sanitizeOrderPhotos([]), undefined);
 });

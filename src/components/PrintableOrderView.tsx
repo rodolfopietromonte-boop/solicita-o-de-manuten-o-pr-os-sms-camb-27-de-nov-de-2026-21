@@ -9,12 +9,14 @@ import {
   ExternalLink,
   FileDown,
   Loader2,
+  MessageCircle,
   Printer,
   Search,
 } from 'lucide-react';
 import type { MaintenanceOrder } from '../types/maintenance';
 import { downloadOrderPdf } from '../utils/pdfPrinter';
 import { uploadPdfToDrive } from '../utils/driveUpload';
+import { buildWhatsAppShareUrl } from '../utils/share';
 import cabecalhoCambe from '../assets/cabecalho-cambe.png';
 import { QrCodeSvg } from './QrCodeSvg';
 
@@ -170,6 +172,16 @@ export function PrintableOrderView({
               {copied ? <Check className="w-3 h-3 text-emerald-700" /> : <Copy className="w-3 h-3" />}
               <span>{copied ? 'Copiado!' : 'Copiar'}</span>
             </button>
+            <a
+              href={buildWhatsAppShareUrl(order)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Compartilhar resumo e link desta OS no WhatsApp"
+              className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded"
+            >
+              <MessageCircle className="w-3 h-3" />
+              <span>WhatsApp</span>
+            </a>
           </h2>
           <p className="text-xs text-slate-600 mt-0.5">
             Folha A4 com Cartão-Protocolo + QR Code e sincronização automática com o Google Drive.
@@ -558,6 +570,32 @@ export function PrintableOrderView({
             </div>
           ) : null}
         </section>
+
+        {order.photos && order.photos.length > 0 ? (
+          <section className="no-print print:hidden mt-4 border border-slate-200 rounded p-3 bg-slate-50">
+            <h3 className="text-[11.5px] font-bold text-[#146C2E] mb-2">
+              Fotos anexadas ({order.photos.length})
+            </h3>
+            <div className="flex flex-wrap gap-2.5">
+              {order.photos.map((photo) => (
+                <a
+                  key={photo.id}
+                  href={photo.dataUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="block w-24 h-24 rounded-md overflow-hidden border border-slate-300 bg-white"
+                  title={`Abrir ${photo.name}`}
+                >
+                  <img
+                    src={photo.dataUrl}
+                    alt={photo.name}
+                    className="w-full h-full object-cover"
+                  />
+                </a>
+              ))}
+            </div>
+          </section>
+        ) : null}
 
         {/* Section D: Field Execution Box (For Physical Printing) */}
         <section className="print-field-exec mt-4 border border-[#94a3b8] rounded p-3.5 bg-white">
