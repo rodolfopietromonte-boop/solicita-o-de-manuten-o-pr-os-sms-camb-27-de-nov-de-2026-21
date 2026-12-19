@@ -31,6 +31,7 @@ export default function App() {
   const [printableOrder, setPrintableOrder] = useState<MaintenanceOrder | null>(null);
   const [justSubmitted, setJustSubmitted] = useState(false);
   const [focusedStatusProtocol, setFocusedStatusProtocol] = useState<string | null>(null);
+  const [ciSourceOrder, setCiSourceOrder] = useState<MaintenanceOrder | null>(null);
   const processedDeepLinkRef = useRef(false);
 
   // Redirect away from restricted or empty tabs on logout / state change
@@ -183,6 +184,11 @@ export default function App() {
             initialProtocol={focusedStatusProtocol}
             onRefresh={() => void fetchOrders()}
             onOpenPrint={handleOpenPrintForOrder}
+            onGenerateCI={(order) => {
+              setCiSourceOrder(order);
+              setActiveTab('ci');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             onOrderUpdated={handleOrderUpdated}
             onOrderDeleted={handleOrderDeleted}
           />
@@ -200,7 +206,10 @@ export default function App() {
 
         {activeTab === 'ci' && staffProfile?.authorized ? (
           <Suspense fallback={<TabLoadingFallback />}>
-            <CIWorkspace />
+            <CIWorkspace
+              sourceOrder={ciSourceOrder}
+              onClearSourceOrder={() => setCiSourceOrder(null)}
+            />
           </Suspense>
         ) : null}
 

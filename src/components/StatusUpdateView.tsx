@@ -3,6 +3,7 @@ import {
   AlertCircle,
   CheckCircle2,
   Clock,
+  FileText,
   Lock,
   LogOut,
   Mail,
@@ -36,6 +37,7 @@ interface StatusUpdateViewProps {
   initialProtocol?: string | null;
   onRefresh: () => void;
   onOpenPrint: (order: MaintenanceOrder) => void;
+  onGenerateCI?: (order: MaintenanceOrder) => void;
   onOrderUpdated: (updated: MaintenanceOrder) => void;
   onOrderDeleted?: (protocol: string) => void;
 }
@@ -103,6 +105,7 @@ export function StatusUpdateView({
   initialProtocol,
   onRefresh,
   onOpenPrint,
+  onGenerateCI,
   onOrderUpdated,
   onOrderDeleted,
 }: StatusUpdateViewProps) {
@@ -930,14 +933,28 @@ export function StatusUpdateView({
                   </p>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => onOpenPrint(selectedOrder)}
-                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-300 rounded-md hover:bg-slate-100 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>Imprimir</span>
-                </button>
+                <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                  {onGenerateCI && selectedOrder.discipline === 'predial' ? (
+                    <button
+                      type="button"
+                      onClick={() => onGenerateCI(selectedOrder)}
+                      title="Abrir Projeto C.I. pré-preenchido com os dados desta OS"
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-[#146C2E] bg-emerald-50 border border-emerald-300 rounded-md hover:bg-emerald-100 whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Gerar C.I.</span>
+                    </button>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    onClick={() => onOpenPrint(selectedOrder)}
+                    className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-300 rounded-md hover:bg-slate-100 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>Imprimir</span>
+                  </button>
+                </div>
               </div>
 
               <form onSubmit={handleUpdateProgress} className="space-y-3.5">

@@ -8,7 +8,8 @@ import {
   Loader2,
   Printer,
 } from 'lucide-react';
-import type { CIDocumentData, PublicUnit, SavedCIHistoryItem } from '../types/ci';
+import type { CIDocumentData, MaintenanceCategory, PublicUnit, SavedCIHistoryItem } from '../types/ci';
+import type { MaintenanceOrder } from '../types/maintenance';
 import {
   DEFAULT_CAMBE_UNITS,
   createBlankCIData,
@@ -50,7 +51,49 @@ function readStored<T>(key: string, fallback: T): T {
   }
 }
 
-export function CIWorkspace() {
+interface CIWorkspaceProps {
+  sourceOrder?: MaintenanceOrder | null;
+  onClearSourceOrder?: () => void;
+}
+
+function normalizeUnitText(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function findMatchingUnit(orderUnit: string, units: PublicUnit[]): PublicUnit | undefined {
+  const target = normalizeUnitText(orderUnit);
+  if (!target) return undefined;
+  return (
+    units.find((u) => normalizeUnitText(u.name) === target) ||
+    units.find((u) => normalizeUnitText(u.name).includes(target)) ||
+    units.find((u) => target.includes(normalizeUnitText(u.name)))
+  );
+}
+
+function mapOrderToCICategories(order: MaintenanceOrder): Record<MaintenanceCategory, boolean> {
+  const text = normalizeUnitText(
+    `${order.buildingSpecialty || ''} ${order.title || ''} ${order.description || ''}`
+  );
+  const categories: Record<MaintenanceCategory, boolean> = {
+    eletrica: /eletrica|iluminacao|lampada|tomada|disjuntor|quadro|energia/.test(text),
+    hidrossanitaria: /hidraulica|sanitaria|vazamento|sifao|torneira|vaso|esgoto|agua|entupimento/.test(text),
+    calhaCobertura: /telhado|calha|infiltracao|goteira|cobertura|rufo/.test(text),
+    esquadrias: /serralheria|fechadura|porta|janela|portao|vidro|vidracaria/.test(text),
+    civil: /alvenaria|piso|azulejo|forro|gesso|pintura|parede|marcenaria/.test(text),
+    outro: false,
+  };
+  if (!Object.values(categories).some(Boolean)) {
+    categories.outro = true;
+  }
+  return categories;
+}
+
+export function CIWorkspace({ sourceOrder, onClearSourceOrder }: CIWorkspaceProps = {}) {
   const { getIdToken, staffProfile } = useAuth();
   const [activeTab, setActiveTab] = useState<CINavigationTab>('editor');
   const [previewPage, setPreviewPage] = useState<'all' | 1 | 2>('all');
@@ -61,6 +104,7 @@ export function CIWorkspace() {
   const [history, setHistory] = useState<SavedCIHistoryItem[]>([]);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
+  const [importedProtocol, setImportedProtocol] = useState<string | null>(null);
   const [ciData, setCiData] = useState<CIDocumentData>(() => {
     const lastNumber = readStored<string | null>(STORAGE_LAST_NUM_KEY, null);
     return createDefaultCIData(lastNumber ? incrementCINumber(lastNumber) : '589/2026');
@@ -69,6 +113,41 @@ export function CIWorkspace() {
   const [ecigaStatus, setEcigaStatus] = useState<Record<string, 'saving' | 'saved' | 'error'>>({});
 
   const ecigaTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+
+  useEffect(() => {
+    if (!sourceOrder) return;
+    const lastNumber = readStored<string | null>(STORAGE_LAST_NUM_KEY, null);
+    const nextNum = lastNumber ? incrementCINumber(lastNumber) : '589/2026';
+    const matched = findMatchingUnit(sourceOrder.unit, units);
+    const blank = createBlankCIData(nextNum);
+    const localExato = sourceOrder.referencePoint
+      ? `${sourceOrder.sectorLocation} (${sourceOrder.referencePoint})`
+      : sourceOrder.sectorLocation;
+    const descricaoBase = (sourceOrder.description || sourceOrder.title || '').trim();
+    const descricaoDetalhada = descricaoBase
+      ? `${descricaoBase}\n(Ref.: Ordem de Serviço ${sourceOrder.protocol})`
+      : `Referente à Ordem de Serviço ${sourceOrder.protocol}.`;
+
+    setCiData({
+      ...blank,
+      dataExtenso: formatCambéDate(new Date()),
+      proprioPublico: matched?.name || sourceOrder.unit,
+      enderecoCompleto: matched?.address || '',
+      responsavel:
+        sourceOrder.localSupervisor ||
+        sourceOrder.requesterName ||
+        matched?.defaultResponsible ||
+        '',
+      localExato,
+      tiposManutencao: mapOrderToCICategories(sourceOrder),
+      descricaoDetalhada,
+      autoDescricao: false,
+    });
+    setImportedProtocol(sourceOrder.protocol);
+    setActiveTab('editor');
+    setMobilePane('form');
+    onClearSourceOrder?.();
+  }, [sourceOrder, units, onClearSourceOrder]);
 
   useEffect(() => {
     try { localStorage.setItem(STORAGE_UNITS_KEY, JSON.stringify(units)); } catch { /* storage may be unavailable */ }
@@ -334,6 +413,25 @@ export function CIWorkspace() {
           </button>
         </div>
       </div>
+
+      {importedProtocol ? (
+        <div
+          role="status"
+          className="no-print flex items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-900"
+        >
+          <span>
+            Dados pré-preenchidos a partir da Ordem de Serviço{' '}
+            <strong className="font-mono-tabular">{importedProtocol}</strong>. Revise os campos e a ficha técnica antes de salvar o PDF.
+          </span>
+          <button
+            type="button"
+            onClick={() => setImportedProtocol(null)}
+            className="shrink-0 font-semibold text-emerald-800 hover:underline cursor-pointer"
+          >
+            Fechar
+          </button>
+        </div>
+      ) : null}
 
       {driveSync.status !== 'idle' ? (
         <div
