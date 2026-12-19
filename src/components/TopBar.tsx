@@ -40,7 +40,7 @@ export function TopBar({
   return (
     <>
       {/* Top Civic Gov Bar */}
-      <div className="no-print print:hidden bg-[#0f4f22] text-white">
+      <div className="no-print print:hidden bg-[#0f4f22] text-white pt-[env(safe-area-inset-top)]">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-1.5 flex items-center justify-between gap-3 text-[11px] sm:text-xs">
           <span className="font-semibold tracking-wide truncate">
             PREFEITURA DE CAMBÉ · SECRETARIA MUNICIPAL DE SAÚDE PÚBLICA
