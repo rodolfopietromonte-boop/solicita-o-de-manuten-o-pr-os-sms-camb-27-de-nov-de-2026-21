@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { BarChart3, FileSpreadsheet, FileText, FilterX, Search, TrendingUp } from 'lucide-react';
+import cabecalhoCambe from '../assets/cabecalho-cambe.png';
 import type { MaintenanceOrder, OrderStatus, PriorityLevel } from '../types/maintenance';
 
 interface DashboardViewProps {
@@ -9,9 +10,9 @@ interface DashboardViewProps {
 }
 
 type DateRangeKey = 'all' | 'today' | '7d' | 'month' | 'quarter' | 'custom';
-type StatusFilter = OrderStatus | 'Cancelada';
+type StatusFilter = OrderStatus;
 
-const STATUS_OPTIONS: StatusFilter[] = ['Recebida', 'Em Triagem', 'Em Execução', 'Aguardando Peça', 'Concluída', 'Cancelada'];
+const STATUS_OPTIONS: StatusFilter[] = ['Recebida', 'Em Triagem', 'Em Execução', 'Aguardando Peça', 'Concluída'];
 const COLORS = ['#0f4c81', '#0d9488', '#f59e0b', '#7c3aed', '#ef4444', '#64748b'];
 
 function parseDate(value?: string | null): Date | null {
@@ -101,7 +102,10 @@ function downloadCsv(orders: MaintenanceOrder[], period: string) {
 
 function printReport(orders: MaintenanceOrder[], period: string, selectedUnit: string) {
   const printWindow = window.open('', '_blank');
-  if (!printWindow) return;
+  if (!printWindow) {
+    window.alert('Não foi possível abrir a janela de impressão. Permita pop-ups neste navegador e tente novamente.');
+    return;
+  }
   printWindow.opener = null;
   const grouped = new Map<string, MaintenanceOrder[]>();
   [...orders].sort((a, b) => a.unit.localeCompare(b.unit, 'pt-BR')).forEach((order) => {
@@ -114,7 +118,7 @@ function printReport(orders: MaintenanceOrder[], period: string, selectedUnit: s
     const pending = list.length - done;
     return `<section><h2>${escapeHtml(unit)}</h2><p class="summary">Total: ${list.length} · Concluídos: ${done} · Pendentes: ${pending}</p><table><thead><tr><th>Protocolo</th><th>Abertura</th><th>Solicitante</th><th>Tipo</th><th>Descrição</th><th>Prioridade</th><th>Status</th><th>Conclusão</th><th>Tempo</th></tr></thead><tbody>${list.map((order) => `<tr><td>${escapeHtml(order.protocol)}</td><td>${escapeHtml(order.createdAt)}</td><td>${escapeHtml(order.requesterName)}</td><td>${escapeHtml(getMaintenanceType(order))}</td><td>${escapeHtml(order.description)}</td><td>${escapeHtml(order.priority)}</td><td>${escapeHtml(order.status)}</td><td>${escapeHtml(order.status === 'Concluída' ? completionDate(order)?.toLocaleString('pt-BR') || '—' : '—')}</td><td>${escapeHtml(formatDuration(getDurationHours(order)))}</td></tr>`).join('')}</tbody></table></section>`;
   }).join('');
-  printWindow.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório de Manutenção</title><style>body{font:12px Arial,sans-serif;color:#0f172a;margin:18mm}header{text-align:center;border-bottom:2px solid #166534;padding-bottom:10px;margin-bottom:16px}header img{max-width:420px;width:100%;height:auto}h1{font-size:18px;margin:10px 0 4px}h2{font-size:14px;color:#0f4c81;margin:16px 0 4px}.summary{margin:0 0 8px;color:#475569}table{border-collapse:collapse;width:100%;font-size:9px;margin-bottom:12px}th,td{border:1px solid #cbd5e1;padding:5px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#f1f5f9}section{break-inside:avoid}footer{margin-top:24px;display:flex;justify-content:space-around;text-align:center}footer span{border-top:1px solid #475569;padding:6px 24px}@page{size:A4 landscape;margin:12mm}@media print{body{margin:0}}</style></head><body><header><img src="${escapeHtml(new URL('../assets/cabecalho-cambe.png', window.location.href).href)}"><h1>Relatório de Solicitações de Manutenção</h1><div>Período analisado: ${escapeHtml(period)} · Unidade: ${escapeHtml(selectedUnit === 'all' ? 'Todas' : selectedUnit)}</div><div>Emitido em ${new Date().toLocaleString('pt-BR')}</div></header><div class="summary">Total de solicitações: ${orders.length} · Concluídos: ${orders.filter((order) => order.status === 'Concluída').length} · Pendentes: ${orders.filter((order) => order.status !== 'Concluída').length}</div>${sections || '<p>Nenhuma solicitação para os filtros selecionados.</p>'}<footer><span>Responsável pelo relatório</span><span>Gestor / Secretaria</span></footer><script>window.onload=()=>window.print()</script></body></html>`);
+  printWindow.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório de Manutenção</title><style>body{font:12px Arial,sans-serif;color:#0f172a;margin:18mm}header{text-align:center;border-bottom:2px solid #166534;padding-bottom:10px;margin-bottom:16px}header img{max-width:420px;width:100%;height:auto}h1{font-size:18px;margin:10px 0 4px}h2{font-size:14px;color:#0f4c81;margin:16px 0 4px}.summary{margin:0 0 8px;color:#475569}table{border-collapse:collapse;width:100%;font-size:9px;margin-bottom:12px}th,td{border:1px solid #cbd5e1;padding:5px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#f1f5f9}section{break-inside:avoid}footer{margin-top:24px;display:flex;justify-content:space-around;text-align:center}footer span{border-top:1px solid #475569;padding:6px 24px}@page{size:A4 landscape;margin:12mm}@media print{body{margin:0}}</style></head><body><header><img src="${escapeHtml(cabecalhoCambe)}"><h1>Relatório de Solicitações de Manutenção</h1><div>Período analisado: ${escapeHtml(period)} · Unidade: ${escapeHtml(selectedUnit === 'all' ? 'Todas' : selectedUnit)}</div><div>Emitido em ${new Date().toLocaleString('pt-BR')}</div></header><div class="summary">Total de solicitações: ${orders.length} · Concluídos: ${orders.filter((order) => order.status === 'Concluída').length} · Pendentes: ${orders.filter((order) => order.status !== 'Concluída').length}</div>${sections || '<p>Nenhuma solicitação para os filtros selecionados.</p>'}<footer><span>Responsável pelo relatório</span><span>Gestor / Secretaria</span></footer><script>window.onload=()=>window.print()</script></body></html>`);
   printWindow.document.close();
 }
 

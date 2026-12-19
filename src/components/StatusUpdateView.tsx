@@ -16,7 +16,6 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { ORDER_STATUS_STEPS } from '../data/catalog';
-import { MASTER_ADMIN_EMAIL } from '../lib/supabase';
 import type {
   Discipline,
   MaintenanceOrder,
@@ -121,9 +120,10 @@ export function StatusUpdateView({
   } = useAuth();
 
   // Login form state
-  const [loginEmail, setLoginEmail] = useState(MASTER_ADMIN_EMAIL);
+  const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
-  const [authBusy, setAuthBusy] = useState(false);
+  const [authAction, setAuthAction] = useState<'login' | 'reset' | null>(null);
+  const authBusy = authAction !== null;
   const [authMessage, setAuthMessage] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [verificationSent, setVerificationSent] = useState(false);
@@ -236,14 +236,22 @@ export function StatusUpdateView({
     e.preventDefault();
     setAuthError(null);
     setAuthMessage(null);
-    setAuthBusy(true);
+    if (!loginEmail.trim()) {
+      setAuthError('Informe seu e-mail institucional.');
+      return;
+    }
+    if (!loginPassword) {
+      setAuthError('Informe sua senha.');
+      return;
+    }
+    setAuthAction('login');
     try {
       await signInWithEmail(loginEmail, loginPassword);
       setLoginPassword('');
     } catch (err) {
       setAuthError(mapAuthError(err));
     } finally {
-      setAuthBusy(false);
+      setAuthAction(null);
     }
   };
 
@@ -254,7 +262,7 @@ export function StatusUpdateView({
       setAuthError('Informe o e-mail para enviar a redefinição de senha.');
       return;
     }
-    setAuthBusy(true);
+    setAuthAction('reset');
     try {
       await sendResetPassword(loginEmail);
       setAuthMessage(
@@ -263,7 +271,7 @@ export function StatusUpdateView({
     } catch (err) {
       setAuthError(mapAuthError(err));
     } finally {
-      setAuthBusy(false);
+      setAuthAction(null);
     }
   };
 
@@ -444,6 +452,9 @@ export function StatusUpdateView({
   };
 
   const handleRemoveStaff = async (email: string) => {
+    if (!window.confirm(`Remover "${email}" da equipe autorizada?`)) {
+      return;
+    }
     setStaffBusy(true);
     setStaffActionMsg(null);
     try {
@@ -456,7 +467,13 @@ export function StatusUpdateView({
           headers: { Authorization: `Bearer ${token}` },
         }
       );
-      const json = await res.json();
+      const responseText = await res.text();
+      let json: { error?: string; staff?: StaffEntry[] };
+      try {
+        json = JSON.parse(responseText) as { error?: string; staff?: StaffEntry[] };
+      } catch {
+        throw new Error(`A API de gerenciamento da equipe não retornou JSON (HTTP ${res.status}).`);
+      }
       if (!res.ok) {
         throw new Error(json.error || 'Erro ao remover membro.');
       }
@@ -500,7 +517,7 @@ export function StatusUpdateView({
           </div>
         </div>
 
-        <form onSubmit={handleEmailLogin} className="space-y-4">
+        <form onSubmit={handleEmailLogin} noValidate className="space-y-4">
           <div>
             <label
               htmlFor="auth-email"
@@ -511,11 +528,13 @@ export function StatusUpdateView({
             <input
               id="auth-email"
               type="email"
-              required
               autoComplete="email"
               value={loginEmail}
-              onChange={(e) => setLoginEmail(e.target.value)}
-              placeholder={MASTER_ADMIN_EMAIL}
+              onChange={(e) => {
+                setLoginEmail(e.target.value);
+                setAuthError(null);
+              }}
+              placeholder="nome@cambe.pr.gov.br"
               className="w-full text-sm text-slate-900 bg-white border border-slate-300 rounded-md px-3 py-2 min-h-[42px] focus:outline-none focus:border-[#0F4C81]"
             />
           </div>
@@ -532,18 +551,20 @@ export function StatusUpdateView({
                 type="button"
                 onClick={handleResetPassword}
                 disabled={authBusy}
-                className="text-[11px] font-medium text-[#0F4C81] hover:underline cursor-pointer"
+                className="text-[11px] font-medium text-[#0F4C81] hover:underline disabled:opacity-60 cursor-pointer"
               >
-                Esqueci minha senha
+                {authAction === 'reset' ? 'Enviando link...' : 'Esqueci minha senha'}
               </button>
             </div>
             <input
               id="auth-password"
               type="password"
-              required
               autoComplete="current-password"
               value={loginPassword}
-              onChange={(e) => setLoginPassword(e.target.value)}
+              onChange={(e) => {
+                setLoginPassword(e.target.value);
+                setAuthError(null);
+              }}
               placeholder="Digite sua senha"
               className="w-full text-sm text-slate-900 bg-white border border-slate-300 rounded-md px-3 py-2 min-h-[42px] focus:outline-none focus:border-[#0F4C81]"
             />
@@ -571,7 +592,7 @@ export function StatusUpdateView({
             disabled={authBusy}
             className="w-full min-h-[42px] px-4 py-2 text-sm font-semibold text-white bg-[#0F4C81] rounded-md hover:bg-[#0c3c66] disabled:opacity-60 transition-colors cursor-pointer"
           >
-            {authBusy ? 'Autenticando...' : 'Entrar no Painel de Atualização'}
+            {authAction === 'login' ? 'Autenticando...' : 'Entrar no Painel de Atualização'}
           </button>
         </form>
 

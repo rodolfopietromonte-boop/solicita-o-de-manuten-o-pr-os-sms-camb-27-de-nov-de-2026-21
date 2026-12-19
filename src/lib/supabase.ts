@@ -20,7 +20,8 @@ export const supabase: SupabaseClient = createClient(
   supabaseAnonKey || 'placeholder-anon-key'
 );
 
-export const MASTER_ADMIN_EMAIL = 'rpmonte@cambe.pr.gov.br';
+// Do not hardcode institutional personal emails in the public client bundle.
+export const MASTER_ADMIN_EMAIL = (import.meta.env.VITE_MASTER_ADMIN_EMAIL || '').trim();
 
 function assertConfigured(): void {
   if (!isSupabaseConfigured) {

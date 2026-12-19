@@ -31,16 +31,16 @@ export function TopBar({
   const { staffProfile } = useAuth();
 
   const navBtnClass = (active: boolean) =>
-    `inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs sm:text-[13px] transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+    `inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-[11.5px] sm:text-[13px] transition-all whitespace-nowrap shrink-0 cursor-pointer ${
       active
         ? 'bg-white text-[#146C2E] font-semibold shadow-xs ring-1 ring-slate-200/80'
         : 'text-slate-600 hover:text-slate-900 hover:bg-white/60 font-medium'
     }`;
 
   return (
-    <div className="no-print print:hidden bg-white border-b border-slate-200/90 shadow-2xs">
+    <>
       {/* Top Civic Gov Bar */}
-      <div className="bg-[#0f4f22] text-white">
+      <div className="no-print print:hidden bg-[#0f4f22] text-white">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-1.5 flex items-center justify-between gap-3 text-[11px] sm:text-xs">
           <span className="font-semibold tracking-wide truncate">
             PREFEITURA DE CAMBÉ · SECRETARIA MUNICIPAL DE SAÚDE PÚBLICA
@@ -52,7 +52,7 @@ export function TopBar({
       </div>
 
       {/* Official Institutional Crest */}
-      <div className="border-b border-slate-100 bg-white">
+      <div className="no-print print:hidden border-b border-slate-100 bg-white">
         <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-center">
           <a
             href="#top"
@@ -73,11 +73,11 @@ export function TopBar({
       </div>
 
       {/* Sticky Workspace Navigation */}
-      <header className="bg-white/95 backdrop-blur-sm sticky top-0 z-30">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
+      <header className="no-print print:hidden bg-white/95 backdrop-blur-sm border-b border-slate-200/90 shadow-2xs sticky top-0 z-30">
+        <div className="max-w-[1200px] mx-auto px-3 sm:px-6 py-2.5 flex items-center justify-between gap-3">
           <nav
             aria-label="Navegação principal"
-            className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl overflow-x-auto max-w-full"
+            className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl overflow-x-auto no-scrollbar max-w-full"
           >
             <button
               type="button"
@@ -94,7 +94,11 @@ export function TopBar({
               className={navBtnClass(activeTab === 'status')}
             >
               <Search className="w-3.5 h-3.5" />
-              <span>Consultar Status ({totalOrders})</span>
+              <span>
+                {staffProfile?.authorized
+                  ? `Consultar Status (${totalOrders})`
+                  : 'Consultar Status'}
+              </span>
             </button>
 
             <button
@@ -167,6 +171,6 @@ export function TopBar({
           </div>
         </div>
       </header>
-    </div>
+    </>
   );
 }

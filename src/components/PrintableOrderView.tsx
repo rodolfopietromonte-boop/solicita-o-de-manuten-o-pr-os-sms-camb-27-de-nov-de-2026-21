@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
+  Check,
   CheckCircle2,
   CloudUpload,
+  Copy,
   ExternalLink,
   FileDown,
   Loader2,
@@ -45,6 +47,17 @@ export function PrintableOrderView({
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [driveSync, setDriveSync] = useState<DriveSyncState>({ status: 'idle' });
+  const [copied, setCopied] = useState(false);
+
+  const handleCopyProtocol = async () => {
+    try {
+      await navigator.clipboard.writeText(order.protocol);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard API may be unavailable
+    }
+  };
 
   const isPredial = order.discipline === 'predial';
   const accentColor = isPredial ? '#146C2E' : '#0f4f22';
@@ -113,10 +126,22 @@ export function PrintableOrderView({
     if (autoUploadedProtocolRef.current === order.protocol) return;
     autoUploadedProtocolRef.current = order.protocol;
 
-    const timer = window.setTimeout(() => {
-      void generateAndUpload(false);
-    }, 150);
-    return () => window.clearTimeout(timer);
+    let cancelled = false;
+    let timer = 0;
+    const startWhenQrReady = (attempts = 0) => {
+      if (cancelled) return;
+      const qrImg = sheetRef.current?.querySelector('img[alt="QR Code do Protocolo"]') as HTMLImageElement | null;
+      if ((qrImg && qrImg.complete && qrImg.src.startsWith('data:image/')) || attempts >= 12) {
+        void generateAndUpload(false);
+        return;
+      }
+      timer = window.setTimeout(() => startWhenQrReady(attempts + 1), 150);
+    };
+    timer = window.setTimeout(() => startWhenQrReady(0), 150);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [justSubmitted, order.protocol, generateAndUpload]);
 
   const handleDownloadPdf = async () => {
@@ -133,9 +158,18 @@ export function PrintableOrderView({
               ? 'Solicitação registrada com sucesso'
               : 'Documento pronto para impressão'}
           </div>
-          <h2 className="text-base font-bold text-slate-900 mt-0.5">
-            Ordem de Serviço{' '}
-            <span className="font-mono-tabular text-[#146C2E]">{order.protocol}</span>
+          <h2 className="text-base font-bold text-slate-900 mt-0.5 flex flex-wrap items-center gap-2">
+            <span>Ordem de Serviço</span>
+            <span className="font-mono-tabular text-[#146C2E] whitespace-nowrap">{order.protocol}</span>
+            <button
+              type="button"
+              onClick={handleCopyProtocol}
+              title="Copiar número do protocolo"
+              className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-slate-600 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded cursor-pointer"
+            >
+              {copied ? <Check className="w-3 h-3 text-emerald-700" /> : <Copy className="w-3 h-3" />}
+              <span>{copied ? 'Copiado!' : 'Copiar'}</span>
+            </button>
           </h2>
           <p className="text-xs text-slate-600 mt-0.5">
             Folha A4 com Cartão-Protocolo + QR Code e sincronização automática com o Google Drive.
