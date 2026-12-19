@@ -27,3 +27,7 @@
 - **Secrets**: never commit secrets; use `.env` for Supabase keys (gitignored via `.gitignore`).
 - **Env vars**: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `MASTER_ADMIN_EMAIL`.
 - **Master user**: the master account (MASTER_ADMIN_EMAIL) is managed in Supabase Auth; never store its password in application source files.
+
+## Git & Merge Policy
+
+- **Auto-merge autorizado**: nos próximos pedidos, abrir branch + PR, validar `typecheck`, `test` e `build`, e fazer o **merge automático para `main`** assim que o CI ficar verde (sincronizando o `main` local em seguida).
