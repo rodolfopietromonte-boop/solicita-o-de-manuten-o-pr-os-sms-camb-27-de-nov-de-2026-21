@@ -17,7 +17,9 @@ public/assets/aistudio/
 *.xlsx
 *.csv
 android/build/
+windows/build/
 *.apk
 *.aab
+*.exe
 *.jks
 *.keystore
