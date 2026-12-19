@@ -4,6 +4,7 @@ import {
   AlertCircle,
   AlertTriangle,
   Building2,
+  Camera,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -15,6 +16,7 @@ import {
   MapPin,
   Mic,
   MicOff,
+  RotateCcw,
   Scale,
   Scan,
   Search,
@@ -27,6 +29,7 @@ import {
   UserCheck,
   Wind,
   Wrench,
+  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -47,10 +50,12 @@ import {
   type RoomZone,
   type SearchableMedicalEquipment,
 } from '../data/locationsCatalog';
+import { compressOrderPhoto } from '../utils/imageCompressor';
 import type {
   Discipline,
   MaintenanceFormState,
   MaintenanceOrder,
+  OrderPhoto,
   PriorityLevel,
 } from '../types/maintenance';
 
@@ -62,6 +67,29 @@ interface RequestFormViewProps {
 }
 
 const REQUESTER_MEMORY_KEY = 'cambe_requester_memory_v1';
+const DRAFT_STORAGE_KEY = 'cambe_request_draft_v2';
+
+interface RequestDraft {
+  discipline?: Discipline;
+  priority?: PriorityLevel;
+  symptomText?: string;
+  referencePoint?: string;
+  accessNotes?: string;
+  medicoCustomName?: string;
+  medicoAssetTag?: string;
+  medicoManufacturer?: string;
+  medicoModel?: string;
+  medicoSerialNumber?: string;
+}
+
+function loadDraft(): RequestDraft {
+  try {
+    const raw = sessionStorage.getItem(DRAFT_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as RequestDraft) : {};
+  } catch {
+    return {};
+  }
+}
 
 interface RequesterMemory {
   unit: string;
@@ -143,9 +171,12 @@ export function RequestFormView({
   onOpenPrint,
 }: RequestFormViewProps) {
   const initialMemory = useMemo(() => loadRequesterMemory(), []);
+  const initialDraft = useMemo(() => loadDraft(), []);
 
   // Dual front
-  const [discipline, setDiscipline] = useState<Discipline>('predial');
+  const [discipline, setDiscipline] = useState<Discipline>(
+    initialDraft.discipline === 'equipamento_medico' ? 'equipamento_medico' : 'predial'
+  );
 
   // Requester memory
   const [unit, setUnit] = useState(initialMemory.unit);
@@ -166,7 +197,7 @@ export function RequestFormView({
   const [selectedRoomItemIdx, setSelectedRoomItemIdx] = useState(0);
   const [interventionType, setInterventionType] = useState(BUILDING_INTERVENTION_TYPES[1]);
   const [operationalImpact, setOperationalImpact] = useState(OPERATIONAL_IMPACTS[0]);
-  const [referencePoint, setReferencePoint] = useState('');
+  const [referencePoint, setReferencePoint] = useState(initialDraft.referencePoint || '');
 
   // Medical equipment state
   const [medicoCatFilter, setMedicoCatFilter] = useState<string>('Todos');
@@ -174,23 +205,26 @@ export function RequestFormView({
   const [selectedEquip, setSelectedEquip] = useState<SearchableMedicalEquipment>(
     ALL_MEDICAL_EQUIPMENTS[0]
   );
-  const [medicoCustomName, setMedicoCustomName] = useState('');
+  const [medicoCustomName, setMedicoCustomName] = useState(initialDraft.medicoCustomName || '');
   const [medicoSector, setMedicoSector] = useState(ALL_MEDICAL_EQUIPMENTS[0].sectors[0]);
   const [medicoRoomSearch, setMedicoRoomSearch] = useState('');
   const [medicoShowAllRooms, setMedicoShowAllRooms] = useState(false);
   const [medicoServiceType, setMedicoServiceType] = useState(EQUIPMENT_SERVICE_TYPES[0]);
   const [medicoCondition, setMedicoCondition] = useState(EQUIPMENT_CONDITIONS[0]);
   const [medicoHasBackup, setMedicoHasBackup] = useState('Não');
-  const [medicoAssetTag, setMedicoAssetTag] = useState('');
-  const [medicoManufacturer, setMedicoManufacturer] = useState('');
-  const [medicoModel, setMedicoModel] = useState('');
-  const [medicoSerialNumber, setMedicoSerialNumber] = useState('');
+  const [medicoAssetTag, setMedicoAssetTag] = useState(initialDraft.medicoAssetTag || '');
+  const [medicoManufacturer, setMedicoManufacturer] = useState(initialDraft.medicoManufacturer || '');
+  const [medicoModel, setMedicoModel] = useState(initialDraft.medicoModel || '');
+  const [medicoSerialNumber, setMedicoSerialNumber] = useState(initialDraft.medicoSerialNumber || '');
   const [showMedicoTechDetails, setShowMedicoTechDetails] = useState(false);
 
   // Occurrence common state
-  const [priority, setPriority] = useState<PriorityLevel>('Normal');
-  const [symptomText, setSymptomText] = useState('');
-  const [accessNotes, setAccessNotes] = useState('');
+  const [priority, setPriority] = useState<PriorityLevel>(initialDraft.priority || 'Normal');
+  const [symptomText, setSymptomText] = useState(initialDraft.symptomText || '');
+  const [accessNotes, setAccessNotes] = useState(initialDraft.accessNotes || '');
+  const [photos, setPhotos] = useState<OrderPhoto[]>([]);
+  const [isCompressingPhoto, setIsCompressingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [voiceMessage, setVoiceMessage] = useState<string | null>(null);
 
@@ -212,6 +246,38 @@ export function RequestFormView({
       // Ignore storage errors
     }
   }, [unit, requesterName, requesterContact, localSupervisor]);
+
+  // Auto-save form draft in sessionStorage
+  useEffect(() => {
+    try {
+      const draft: RequestDraft = {
+        discipline,
+        priority,
+        symptomText,
+        referencePoint,
+        accessNotes,
+        medicoCustomName,
+        medicoAssetTag,
+        medicoManufacturer,
+        medicoModel,
+        medicoSerialNumber,
+      };
+      sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [
+    discipline,
+    priority,
+    symptomText,
+    referencePoint,
+    accessNotes,
+    medicoCustomName,
+    medicoAssetTag,
+    medicoManufacturer,
+    medicoModel,
+    medicoSerialNumber,
+  ]);
 
   const isPredial = discipline === 'predial';
   const accentBg = isPredial ? 'bg-[#146C2E]' : 'bg-[#0f4f22]';
@@ -484,6 +550,7 @@ export function RequestFormView({
       title: generatedTitle,
       description: generatedDescription,
       accessNotes: accessNotes.trim(),
+      photos: photos.length > 0 ? photos : undefined,
     };
 
     setIsSubmitting(true);
@@ -501,11 +568,63 @@ export function RequestFormView({
       setSymptomText('');
       setReferencePoint('');
       setAccessNotes('');
+      setPhotos([]);
+      setPhotoError(null);
+      try {
+        sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+      } catch {
+        // ignore
+      }
       onOrderCreated(json.order as MaintenanceOrder);
     } catch {
       setSubmitError('Falha de comunicação com o servidor. Tente novamente.');
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handlePhotoUpload = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    setPhotoError(null);
+    const remaining = 3 - photos.length;
+    if (remaining <= 0) {
+      setPhotoError('Máximo de 3 fotos por solicitação.');
+      return;
+    }
+    const selected = Array.from(files).slice(0, remaining);
+    setIsCompressingPhoto(true);
+    try {
+      const compressed: OrderPhoto[] = [];
+      for (const file of selected) {
+        compressed.push(await compressOrderPhoto(file));
+      }
+      setPhotos((prev) => [...prev, ...compressed].slice(0, 3));
+    } catch (err) {
+      setPhotoError(
+        err instanceof Error ? err.message : 'Não foi possível processar a imagem.'
+      );
+    } finally {
+      setIsCompressingPhoto(false);
+    }
+  };
+
+  const handleClearForm = () => {
+    setSymptomText('');
+    setReferencePoint('');
+    setAccessNotes('');
+    setPriority(isPredial ? 'Normal' : selectedEquip.defaultPriority);
+    setMedicoCustomName('');
+    setMedicoAssetTag('');
+    setMedicoManufacturer('');
+    setMedicoModel('');
+    setMedicoSerialNumber('');
+    setPhotos([]);
+    setPhotoError(null);
+    setSubmitError(null);
+    try {
+      sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+    } catch {
+      // ignore
     }
   };
 
@@ -1248,6 +1367,64 @@ export function RequestFormView({
               </div>
             </div>
 
+            {/* Photo Attachments (optional, up to 3 compressed JPEGs) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-xs font-semibold text-slate-600">
+                  Fotos do problema (opcional · até 3)
+                </div>
+                <span className="text-[11px] text-slate-400">
+                  Compressão automática para envio rápido
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                {photos.map((photo) => (
+                  <div
+                    key={photo.id}
+                    className="relative w-16 h-16 rounded-lg overflow-hidden border border-slate-300 bg-slate-100 shrink-0"
+                  >
+                    <img
+                      src={photo.dataUrl}
+                      alt={photo.name}
+                      className="w-full h-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPhotos((prev) => prev.filter((p) => p.id !== photo.id))
+                      }
+                      aria-label={`Remover foto ${photo.name}`}
+                      className="absolute top-0.5 right-0.5 w-5 h-5 rounded-full bg-slate-900/75 text-white flex items-center justify-center hover:bg-red-600 cursor-pointer"
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+                {photos.length < 3 ? (
+                  <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-slate-300 bg-[#f6f8f7] hover:border-[#146C2E] text-xs font-medium text-slate-700 cursor-pointer transition-colors">
+                    <Camera className="w-4 h-4 text-[#146C2E]" />
+                    <span>
+                      {isCompressingPhoto ? 'Processando...' : 'Anexar foto'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      disabled={isCompressingPhoto}
+                      onChange={(e) => {
+                        void handlePhotoUpload(e.target.files);
+                        e.target.value = '';
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                ) : null}
+              </div>
+              {photoError ? (
+                <p className="text-[11px] text-red-700 font-medium">{photoError}</p>
+              ) : null}
+            </div>
+
             {submitError ? (
               <div
                 role="alert"
@@ -1266,25 +1443,37 @@ export function RequestFormView({
                 </span>
               </div>
 
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white ${accentBg} hover:opacity-95 disabled:opacity-60 transition-opacity cursor-pointer shadow-xs`}
-              >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Gerando OS...</span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="w-4 h-4" />
-                    <span>
-                      {isPredial ? 'Abrir OS Predial + A4' : 'Abrir OS Equipamento + A4'}
-                    </span>
-                  </>
-                )}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleClearForm}
+                  disabled={isSubmitting}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-60 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Limpar</span>
+                </button>
+
+                <button
+                  type="submit"
+                  disabled={isSubmitting || isCompressingPhoto}
+                  className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-white ${accentBg} hover:opacity-95 disabled:opacity-60 transition-opacity cursor-pointer shadow-xs`}
+                >
+                  {isSubmitting ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Gerando OS...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Send className="w-4 h-4" />
+                      <span>
+                        {isPredial ? 'Abrir OS Predial + A4' : 'Abrir OS Equipamento + A4'}
+                      </span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </div>

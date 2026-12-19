@@ -7,6 +7,7 @@ import {
   Lock,
   LogOut,
   Mail,
+  MessageCircle,
   Printer,
   RefreshCw,
   Search,
@@ -15,8 +16,11 @@ import {
   UserPlus,
   Wrench,
 } from 'lucide-react';
+import { getSlaStatus } from '../../lib/domain';
 import { useAuth } from '../contexts/AuthContext';
 import { ORDER_STATUS_STEPS } from '../data/catalog';
+import { buildWhatsAppShareUrl } from '../utils/share';
+import { AuditPanel } from './AuditPanel';
 import type {
   Discipline,
   MaintenanceOrder,
@@ -136,6 +140,7 @@ export function StatusUpdateView({
   const [query, setQuery] = useState(initialProtocol || '');
   const [disciplineFilter, setDisciplineFilter] = useState<'all' | Discipline>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
+  const [sortBySla, setSortBySla] = useState(false);
   const [selectedProtocol, setSelectedProtocol] = useState<string | null>(
     initialProtocol || null
   );
@@ -216,9 +221,17 @@ export function StatusUpdateView({
     );
   });
 
+  const sortedFiltered = sortBySla
+    ? [...filtered].sort((a, b) => {
+        const slaA = getSlaStatus(a.createdAt, a.priority, a.status).remainingHours;
+        const slaB = getSlaStatus(b.createdAt, b.priority, b.status).remainingHours;
+        return slaA - slaB;
+      })
+    : filtered;
+
   const selectedOrder =
-    filtered.find((o) => o.protocol === selectedProtocol) ||
-    filtered[0] ||
+    sortedFiltered.find((o) => o.protocol === selectedProtocol) ||
+    sortedFiltered[0] ||
     null;
 
   useEffect(() => {
@@ -838,6 +851,19 @@ export function StatusUpdateView({
               </button>
             ))}
           </div>
+
+          <button
+            type="button"
+            onClick={() => setSortBySla((v) => !v)}
+            className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-md border whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+              sortBySla
+                ? 'bg-red-50 border-red-300 text-red-800'
+                : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            <span>{sortBySla ? 'Ordenado por SLA' : 'Mais urgentes / SLA'}</span>
+          </button>
         </div>
       </div>
 
@@ -868,8 +894,17 @@ export function StatusUpdateView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filtered.map((order) => {
+                  {sortedFiltered.map((order) => {
                     const isSelected = selectedOrder?.protocol === order.protocol;
+                    const sla = getSlaStatus(order.createdAt, order.priority, order.status);
+                    const slaBadgeClass =
+                      sla.state === 'overdue'
+                        ? 'bg-red-100 text-red-800 border-red-200'
+                        : sla.state === 'warning'
+                        ? 'bg-amber-100 text-amber-900 border-amber-200'
+                        : sla.state === 'completed'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-slate-100 text-slate-600 border-slate-200';
                     return (
                       <tr
                         key={order.protocol}
@@ -902,7 +937,14 @@ export function StatusUpdateView({
                           </div>
                         </td>
                         <td className="py-3 px-3 align-top whitespace-nowrap font-medium text-slate-800">
-                          {order.priority}
+                          <div>{order.priority}</div>
+                          {sla.state !== 'completed' ? (
+                            <span
+                              className={`inline-block mt-1 px-1.5 py-0.5 text-[10px] font-semibold rounded border ${slaBadgeClass}`}
+                            >
+                              {sla.label}
+                            </span>
+                          ) : null}
                         </td>
                         <td className="py-3 px-3 align-top whitespace-nowrap">
                           <span className={`font-semibold ${STATUS_TEXT_STYLE[order.status]}`}>
@@ -933,7 +975,18 @@ export function StatusUpdateView({
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                  <a
+                    href={buildWhatsAppShareUrl(selectedOrder)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Compartilhar resumo e link no WhatsApp"
+                    className="inline-flex items-center gap-1 min-h-[36px] px-2.5 py-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md hover:bg-emerald-100 whitespace-nowrap shrink-0"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>WhatsApp</span>
+                  </a>
+
                   {onGenerateCI && selectedOrder.discipline === 'predial' ? (
                     <button
                       type="button"
@@ -956,6 +1009,32 @@ export function StatusUpdateView({
                   </button>
                 </div>
               </div>
+
+              {selectedOrder.photos && selectedOrder.photos.length > 0 ? (
+                <div className="space-y-1.5">
+                  <div className="text-[11px] font-semibold text-slate-600">
+                    Fotos anexadas ({selectedOrder.photos.length})
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {selectedOrder.photos.map((photo) => (
+                      <a
+                        key={photo.id}
+                        href={photo.dataUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block w-16 h-16 rounded-md overflow-hidden border border-slate-300 bg-slate-100"
+                        title={`Abrir ${photo.name}`}
+                      >
+                        <img
+                          src={photo.dataUrl}
+                          alt={photo.name}
+                          className="w-full h-full object-cover"
+                        />
+                      </a>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
 
               <form onSubmit={handleUpdateProgress} className="space-y-3.5">
                 <div className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
@@ -1267,6 +1346,13 @@ export function StatusUpdateView({
             ))}
           </div>
         </section>
+      ) : null}
+
+      {staffProfile.isMaster ? (
+        <AuditPanel
+          getIdToken={getIdToken}
+          onOrderRestored={() => onRefresh()}
+        />
       ) : null}
     </div>
   );

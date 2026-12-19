@@ -202,3 +202,90 @@ export function createRateLimiter(options: { limit: number; windowMs: number }) 
     },
   };
 }
+
+/** Prazo SLA em horas por prioridade. */
+export function slaHoursForPriority(priority: string): number {
+  if (priority === 'Emergência') return 2;
+  if (priority === 'Alta') return 24;
+  if (priority === 'Normal') return 48;
+  return 72;
+}
+
+export interface SlaStatusInfo {
+  state: 'completed' | 'overdue' | 'warning' | 'ok';
+  label: string;
+  remainingHours: number;
+}
+
+function parseBrDate(value: string): Date | null {
+  const match = value.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2}))?/);
+  const date = match
+    ? new Date(
+        Number(match[3]),
+        Number(match[2]) - 1,
+        Number(match[1]),
+        Number(match[4] || 0),
+        Number(match[5] || 0)
+      )
+    : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** Calcula o estado visual do SLA de uma OS aberta. */
+export function getSlaStatus(
+  createdAt: string,
+  priority: string,
+  status: string,
+  nowMs: number = Date.now()
+): SlaStatusInfo {
+  if (status === 'Concluída') {
+    return { state: 'completed', label: 'Concluída', remainingHours: Infinity };
+  }
+  const opened = parseBrDate(createdAt);
+  if (!opened) {
+    return { state: 'ok', label: 'No prazo', remainingHours: slaHoursForPriority(priority) };
+  }
+  const slaHours = slaHoursForPriority(priority);
+  const elapsedHours = (nowMs - opened.getTime()) / (60 * 60 * 1000);
+  const remainingHours = slaHours - elapsedHours;
+
+  if (remainingHours <= 0) {
+    const overdue = Math.max(1, Math.round(Math.abs(remainingHours)));
+    const label = overdue >= 48 ? `SLA vencido · ${Math.round(overdue / 24)}d` : `SLA vencido · ${overdue}h`;
+    return { state: 'overdue', label, remainingHours };
+  }
+
+  const warningThreshold = priority === 'Emergência' ? 1 : Math.min(6, slaHours * 0.25);
+  const left = Math.max(1, Math.ceil(remainingHours));
+  const label = left >= 48 ? `Vence em ${Math.round(left / 24)}d` : `Vence em ${left}h`;
+  return {
+    state: remainingHours <= warningThreshold ? 'warning' : 'ok',
+    label,
+    remainingHours,
+  };
+}
+
+export const MAX_ORDER_PHOTOS = 3;
+const MAX_PHOTO_DATA_URL_LEN = 550_000; // ~400 KB image in base64 data URI
+
+/** Valida e higieniza até 3 fotos anexadas na abertura da OS. */
+export function sanitizeOrderPhotos(
+  raw: unknown
+): Array<{ id: string; name: string; dataUrl: string }> | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const result: Array<{ id: string; name: string; dataUrl: string }> = [];
+  for (const item of raw) {
+    if (result.length >= MAX_ORDER_PHOTOS) break;
+    if (!item || typeof item !== 'object') continue;
+    const obj = item as Record<string, unknown>;
+    const dataUrl = typeof obj.dataUrl === 'string' ? obj.dataUrl.trim() : '';
+    if (!/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(dataUrl)) {
+      continue;
+    }
+    if (dataUrl.length > MAX_PHOTO_DATA_URL_LEN) continue;
+    const id = cleanText(obj.id, 60) || `photo-${result.length + 1}`;
+    const name = cleanText(obj.name, 120) || `foto-${result.length + 1}.jpg`;
+    result.push({ id, name, dataUrl });
+  }
+  return result.length > 0 ? result : undefined;
+}

@@ -209,6 +209,7 @@ export default function App() {
             <CIWorkspace
               sourceOrder={ciSourceOrder}
               onClearSourceOrder={() => setCiSourceOrder(null)}
+              onOrderUpdated={handleOrderUpdated}
             />
           </Suspense>
         ) : null}

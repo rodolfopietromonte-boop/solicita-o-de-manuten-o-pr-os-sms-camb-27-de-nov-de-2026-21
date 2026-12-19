@@ -54,6 +54,7 @@ function readStored<T>(key: string, fallback: T): T {
 interface CIWorkspaceProps {
   sourceOrder?: MaintenanceOrder | null;
   onClearSourceOrder?: () => void;
+  onOrderUpdated?: (updated: MaintenanceOrder) => void;
 }
 
 function normalizeUnitText(value: string): string {
@@ -93,7 +94,7 @@ function mapOrderToCICategories(order: MaintenanceOrder): Record<MaintenanceCate
   return categories;
 }
 
-export function CIWorkspace({ sourceOrder, onClearSourceOrder }: CIWorkspaceProps = {}) {
+export function CIWorkspace({ sourceOrder, onClearSourceOrder, onOrderUpdated }: CIWorkspaceProps = {}) {
   const { getIdToken, staffProfile } = useAuth();
   const [activeTab, setActiveTab] = useState<CINavigationTab>('editor');
   const [previewPage, setPreviewPage] = useState<'all' | 1 | 2>('all');
@@ -105,6 +106,7 @@ export function CIWorkspace({ sourceOrder, onClearSourceOrder }: CIWorkspaceProp
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [importedProtocol, setImportedProtocol] = useState<string | null>(null);
+  const linkedOrderRef = useRef<{ protocol: string; status: MaintenanceOrder['status'] } | null>(null);
   const [ciData, setCiData] = useState<CIDocumentData>(() => {
     const lastNumber = readStored<string | null>(STORAGE_LAST_NUM_KEY, null);
     return createDefaultCIData(lastNumber ? incrementCINumber(lastNumber) : '589/2026');
@@ -144,6 +146,7 @@ export function CIWorkspace({ sourceOrder, onClearSourceOrder }: CIWorkspaceProp
       autoDescricao: false,
     });
     setImportedProtocol(sourceOrder.protocol);
+    linkedOrderRef.current = { protocol: sourceOrder.protocol, status: sourceOrder.status };
     setActiveTab('editor');
     setMobilePane('form');
     onClearSourceOrder?.();
@@ -258,6 +261,37 @@ export function CIWorkspace({ sourceOrder, onClearSourceOrder }: CIWorkspaceProp
           fileName: uploaded.fileName,
           webViewLink: uploaded.webViewLink,
         });
+
+        // Auto-link emitted C.I. back onto the originating OS timeline
+        if (linkedOrderRef.current && token) {
+          const linked = linkedOrderRef.current;
+          try {
+            const linkRes = await fetch(
+              `/api/orders/${encodeURIComponent(linked.protocol)}/progress`,
+              {
+                method: 'PATCH',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({
+                  status: linked.status,
+                  note: `C.I. nº ${data.numeroCI} emitida e salva no Google Drive.`,
+                  actor: staffProfile?.name || 'Equipe Técnica',
+                }),
+              }
+            );
+            if (linkRes.ok) {
+              const linkJson = (await linkRes.json()) as { order?: MaintenanceOrder };
+              if (linkJson.order) {
+                onOrderUpdated?.(linkJson.order);
+              }
+              linkedOrderRef.current = null;
+            }
+          } catch {
+            // Non-blocking timeline sync
+          }
+        }
       } catch (err) {
         setDriveSync({
           status: 'error',
