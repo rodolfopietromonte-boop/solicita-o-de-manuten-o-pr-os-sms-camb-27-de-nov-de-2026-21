@@ -54,27 +54,8 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        Window window = getWindow();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            WindowInsetsController controller = window.getInsetsController();
-            if (controller != null) {
-                // Keep white status bar icons over #0f4f22 top bar, dark nav bar buttons over white bottom bar
-                controller.setSystemBarsAppearance(
-                        0,
-                        WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
-                );
-                controller.setSystemBarsAppearance(
-                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-                        WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-                );
-            }
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            View decor = window.getDecorView();
-            decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        }
-
         // Outer vertical container: status bar backdrop + WebView content + nav bar backdrop
-        LinearLayout outer = new LinearLayout(this);
+        final LinearLayout outer = new LinearLayout(this);
         outer.setOrientation(LinearLayout.VERTICAL);
         outer.setBackgroundColor(Color.parseColor("#f4f7f5"));
 
@@ -119,49 +100,84 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT
         ));
 
+        setContentView(outer);
+
+        // Configure system bar icon contrast AFTER setContentView so DecorView is initialized
+        try {
+            Window window = getWindow();
+            if (window != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    WindowInsetsController controller = window.getInsetsController();
+                    if (controller != null) {
+                        controller.setSystemBarsAppearance(
+                                0,
+                                WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                        );
+                        controller.setSystemBarsAppearance(
+                                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+                                WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                        );
+                    }
+                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    View decor = window.getDecorView();
+                    if (decor != null) {
+                        decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+            // Avoid OEM-specific WindowInsetsController crashes on startup
+        }
+
         // Handle Android 15 enforced edge-to-edge & display cutouts cleanly
         outer.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
             @Override
             public WindowInsets onApplyWindowInsets(View v, WindowInsets insets) {
-                int top = 0;
-                int bottom = 0;
-                int left = 0;
-                int right = 0;
+                if (insets == null) return null;
+                try {
+                    int top = 0;
+                    int bottom = 0;
+                    int left = 0;
+                    int right = 0;
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    android.graphics.Insets sysBars = insets.getInsets(
-                            WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()
-                    );
-                    android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
-                    top = sysBars.top;
-                    bottom = Math.max(sysBars.bottom, ime.bottom);
-                    left = sysBars.left;
-                    right = sysBars.right;
-                } else {
-                    top = insets.getSystemWindowInsetTop();
-                    bottom = insets.getSystemWindowInsetBottom();
-                    left = insets.getSystemWindowInsetLeft();
-                    right = insets.getSystemWindowInsetRight();
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        android.graphics.Insets sysBars = insets.getInsets(
+                                WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()
+                        );
+                        android.graphics.Insets ime = insets.getInsets(WindowInsets.Type.ime());
+                        top = sysBars.top;
+                        bottom = Math.max(sysBars.bottom, ime.bottom);
+                        left = sysBars.left;
+                        right = sysBars.right;
+                    } else {
+                        top = insets.getSystemWindowInsetTop();
+                        bottom = insets.getSystemWindowInsetBottom();
+                        left = insets.getSystemWindowInsetLeft();
+                        right = insets.getSystemWindowInsetRight();
+                    }
+
+                    ViewGroup.LayoutParams topParams = statusBarSpacer.getLayoutParams();
+                    if (topParams != null && topParams.height != top) {
+                        topParams.height = top;
+                        statusBarSpacer.setLayoutParams(topParams);
+                    }
+
+                    ViewGroup.LayoutParams botParams = navBarSpacer.getLayoutParams();
+                    if (botParams != null && botParams.height != bottom) {
+                        botParams.height = bottom;
+                        navBarSpacer.setLayoutParams(botParams);
+                    }
+
+                    if (v.getPaddingLeft() != left || v.getPaddingRight() != right) {
+                        v.setPadding(left, 0, right, 0);
+                    }
+                } catch (Throwable ignored) {
+                    // Keep app running even if OEM returns unexpected insets
                 }
-
-                ViewGroup.LayoutParams topParams = statusBarSpacer.getLayoutParams();
-                if (topParams.height != top) {
-                    topParams.height = top;
-                    statusBarSpacer.setLayoutParams(topParams);
-                }
-
-                ViewGroup.LayoutParams botParams = navBarSpacer.getLayoutParams();
-                if (botParams.height != bottom) {
-                    botParams.height = bottom;
-                    navBarSpacer.setLayoutParams(botParams);
-                }
-
-                v.setPadding(left, 0, right, 0);
                 return insets;
             }
         });
 
-        setContentView(outer);
         outer.requestApplyInsets();
         configureWebView();
 
