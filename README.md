@@ -106,4 +106,4 @@ npm run check:no-real-data   # garante que nenhum dado real entrou no repo
 - **Dados reais nunca entram no Git**: nada de OS, equipe, planilhas, PDFs
   ou capturas com dados de solicitantes. A base oficial é o Supabase.
 - Segredos só em variáveis de ambiente — nunca no código.
-- Merge é decisão do responsável; entregas vão em branch + PR com CI verde.
+- Entregas vão em branch + PR e, com o CI verde (`typecheck`, `test`, `build` e `check:no-real-data`), o merge para `main` é feito automaticamente conforme autorizado pelo responsável.
