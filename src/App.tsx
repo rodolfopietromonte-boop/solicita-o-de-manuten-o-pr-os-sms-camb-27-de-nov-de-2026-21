@@ -4,6 +4,7 @@ import { RequestFormView } from './components/RequestFormView';
 import { StatusLookupView } from './components/StatusLookupView';
 import { StatusUpdateView } from './components/StatusUpdateView';
 import { TopBar, type WorkspaceTab } from './components/TopBar';
+import { IosInstallBanner } from './components/IosInstallBanner';
 import { useAuth } from './contexts/AuthContext';
 import type { MaintenanceOrder } from './types/maintenance';
 
@@ -154,7 +155,7 @@ export default function App() {
         onPrintCurrent={() => window.print()}
       />
 
-      <main className="max-w-[1200px] mx-auto px-4 sm:px-6 py-6 print:p-0 print:max-w-none">
+      <main className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] print:p-0 print:max-w-none">
         {activeTab === 'request' ? (
           <RequestFormView
             orders={orders}
@@ -223,6 +224,7 @@ export default function App() {
           />
         ) : null}
       </main>
+      <IosInstallBanner />
     </div>
   );
 }
