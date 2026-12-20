@@ -48,11 +48,11 @@ function AndroidIcon({ className = 'w-4 h-4 shrink-0' }: { className?: string })
 
 export function TopBarAppDownloads() {
   const pillClass =
-    'inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/15 hover:bg-white/25 border border-white/25 text-white font-semibold text-[11px] transition-colors whitespace-nowrap';
+    'inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-1.5 rounded-lg bg-white/15 hover:bg-white/25 border border-white/30 text-white font-semibold text-xs sm:text-[13px] transition-colors whitespace-nowrap shadow-xs';
 
   return (
-    <div className="flex items-center gap-1.5 shrink-0">
-      <span className="hidden md:inline-block text-emerald-100/90 font-medium whitespace-nowrap">
+    <div className="flex items-center gap-2 shrink-0">
+      <span className="hidden md:inline-block text-xs text-emerald-100/90 font-medium whitespace-nowrap">
         Baixar App:
       </span>
       <a
@@ -63,7 +63,7 @@ export function TopBarAppDownloads() {
         aria-label="Baixar aplicativo para Windows (.exe)"
         className={pillClass}
       >
-        <WindowsIcon className="w-3 h-3 shrink-0" />
+        <WindowsIcon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
         <span>Windows</span>
       </a>
       <a
@@ -74,7 +74,7 @@ export function TopBarAppDownloads() {
         aria-label="Baixar aplicativo para Android (.apk)"
         className={pillClass}
       >
-        <AndroidIcon className="w-3.5 h-3.5 shrink-0" />
+        <AndroidIcon className="w-4 h-4 sm:w-[18px] sm:h-[18px] shrink-0" />
         <span>Android</span>
       </a>
     </div>
