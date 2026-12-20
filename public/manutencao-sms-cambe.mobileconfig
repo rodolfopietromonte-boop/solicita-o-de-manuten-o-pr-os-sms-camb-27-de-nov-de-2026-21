@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>PayloadContent</key>
+  <array>
+    <dict>
+      <key>FullScreen</key>
+      <true/>
+      <key>Icon</key>
+      <data>
+iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAAC6klEQVR42u3d0ZGCMBSG0XTgy9Zh
+JZZiE1u5doCCIbn8OXfme0c8MOyCof097y8ppWYnCGgJaAloCWgBLQEtAS0BLQEtoCWgJaAloCWg
+BbQEtAS0BLQEtICWgJaAloCWgBbQEtAS0BLQEtACWgJaAloCekJnjX0LdARksIGOxQw10HGYoQY6
+DjPUQAMNtIAGGmiggQYaaKCB9h0ADTTQAhpooIEGGmiggQZaQAMNtIAGGmiggQYaaKCBFtBAAy2g
+gQYaaKCBBhpooAU00EALaKCBBhpooIEGGmgBDTTQQAMNNNBAAw000EADLaCBBhpooIEGGmiggQYa
+aKCBBsjkHGANZpOEusFsklA3mE0SaqAN0DCbqqiBNkADbYAGGmigDdBAG6CBNkADbYAGGmigDdBA
+G6CBNkADbYAGGmigDdBAG6CBNkADDTTQQAMNtAEaaAM00AZoqGEGGmigLQVmYLZYownGbDldE4XZ
+gucWPLfgOdBAAw000EADDTTQQANtJwB9jznIgF4YtGc5gI4AnXx5BPRCoFe45gd6EdCr/DELdDjo
+I3N7/G9WGTXQwaB7Ae6BG2igfwJxNuQjsIEG+hCGkZD3wgYa6F0QZmL+FjbQQHfZzlGYZ6IGOgh0
+JcyzUAMdAroi5k+ogQZ69/bNxjz6LA10AOjKmEefpYEGOgo10BcHfRXMQAMdB3oEaqADQVfFDDTQ
+m1/41c7OW6iBBhpooIFOv+wAOgx0dcxAAw000EADLaCBBhpooIEGGmiggQYaaKDlxoo7hVB70g5o
+qM/66ZWn7VQS9S/bArTKwO6xDStebgAdfmD5CZaABlqVL30sYyBnaQvNCGpr2yn80mM0ZqChjlv4
+HOgF/z+eihloqL2SQll3Mr00SJG35898pdsozEBDXeYhK6BVHvWMzwk02DGYgQY7BjLQ6ga70ucB
+WruBV95+oBUV0AJaAloCWgJaQEtAS0BLQEtAC2gJaAloCWgJaAEtXbU3lf3jifTEFsoAAAAASUVO
+RK5CYII=
+      </data>
+      <key>IgnoreManifestScope</key>
+      <false/>
+      <key>IsRemovable</key>
+      <true/>
+      <key>Label</key>
+      <string>Manutenção SMS</string>
+      <key>PayloadDescription</key>
+      <string>Atalho oficial da Central de Manutenção — SMS Cambé</string>
+      <key>PayloadDisplayName</key>
+      <string>Manutenção SMS Cambé</string>
+      <key>PayloadIdentifier</key>
+      <string>br.gov.pr.cambe.saude.manutencao.webclip</string>
+      <key>PayloadOrganization</key>
+      <string>Prefeitura Municipal de Cambé · SMS</string>
+      <key>PayloadType</key>
+      <string>com.apple.webClip.managed</string>
+      <key>PayloadUUID</key>
+      <string>B3F91A42-5E1C-4B78-9C03-6D4A1F8E72C1</string>
+      <key>PayloadVersion</key>
+      <integer>1</integer>
+      <key>Precomposed</key>
+      <true/>
+      <key>URL</key>
+      <string>https://solicita-o-de-manuten-o-pr-os-sms-c.vercel.app/</string>
+    </dict>
+  </array>
+  <key>PayloadDescription</key>
+  <string>Instala o aplicativo da Central de Manutenção da Secretaria Municipal de Saúde Pública de Cambé na Tela de Início do iPhone ou iPad em tela cheia.</string>
+  <key>PayloadDisplayName</key>
+  <string>Manutenção SMS Cambé</string>
+  <key>PayloadIdentifier</key>
+  <string>br.gov.pr.cambe.saude.manutencao.profile</string>
+  <key>PayloadOrganization</key>
+  <string>Prefeitura Municipal de Cambé · SMS</string>
+  <key>PayloadRemovalDisallowed</key>
+  <false/>
+  <key>PayloadType</key>
+  <string>Configuration</string>
+  <key>PayloadUUID</key>
+  <string>7A4E2C19-8F3B-4D62-A915-2C8B6E41F30A</string>
+  <key>PayloadVersion</key>
+  <integer>1</integer>
+</dict>
+</plist>
