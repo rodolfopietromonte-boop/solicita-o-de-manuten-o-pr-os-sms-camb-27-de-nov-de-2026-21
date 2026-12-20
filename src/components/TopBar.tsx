@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import cabecalhoCambe from '../assets/cabecalho-cambe.png';
 import { useAuth } from '../contexts/AuthContext';
+import { TopBarAppDownloads } from './AppDownloadButtons';
 
 export type WorkspaceTab = 'request' | 'status' | 'update' | 'dashboard' | 'ci' | 'print';
 
@@ -41,13 +42,14 @@ export function TopBar({
     <>
       {/* Top Civic Gov Bar */}
       <div className="no-print print:hidden bg-[#0f4f22] text-white pt-[env(safe-area-inset-top)]">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-1.5 flex items-center justify-between gap-3 text-[11px] sm:text-xs">
-          <span className="font-semibold tracking-wide truncate">
-            PREFEITURA DE CAMBÉ · SECRETARIA MUNICIPAL DE SAÚDE PÚBLICA
+        <div className="max-w-[1200px] mx-auto px-3 sm:px-6 py-1.5 flex items-center justify-between gap-2 sm:gap-3 text-[11px] sm:text-xs">
+          <span className="font-semibold tracking-wide truncate min-w-0">
+            <span className="sm:hidden">PREFEITURA DE CAMBÉ · SMS</span>
+            <span className="hidden sm:inline">
+              PREFEITURA DE CAMBÉ · SECRETARIA MUNICIPAL DE SAÚDE PÚBLICA
+            </span>
           </span>
-          <span className="hidden sm:inline-block text-emerald-100/90 font-medium whitespace-nowrap">
-            Divisão de Almoxarifado e Manutenção
-          </span>
+          <TopBarAppDownloads />
         </div>
       </div>
 

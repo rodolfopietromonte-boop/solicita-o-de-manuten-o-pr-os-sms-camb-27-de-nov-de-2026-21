@@ -5,6 +5,7 @@ import { StatusLookupView } from './components/StatusLookupView';
 import { StatusUpdateView } from './components/StatusUpdateView';
 import { TopBar, type WorkspaceTab } from './components/TopBar';
 import { IosInstallBanner } from './components/IosInstallBanner';
+import { AppDownloadFooter } from './components/AppDownloadButtons';
 import { useAuth } from './contexts/AuthContext';
 import type { MaintenanceOrder } from './types/maintenance';
 
@@ -144,7 +145,7 @@ export default function App() {
   };
 
   return (
-    <div id="top" className="min-h-screen bg-[#f4f7f5] text-slate-900">
+    <div id="top" className="min-h-screen flex flex-col print:block bg-[#f4f7f5] text-slate-900">
       <TopBar
         activeTab={activeTab}
         onSelectTab={(tab) => {
@@ -155,7 +156,7 @@ export default function App() {
         onPrintCurrent={() => window.print()}
       />
 
-      <main className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] print:p-0 print:max-w-none">
+      <main className="w-full flex-1 max-w-[1200px] mx-auto px-4 sm:px-6 pt-6 pb-8 print:p-0 print:max-w-none">
         {activeTab === 'request' ? (
           <RequestFormView
             orders={orders}
@@ -224,6 +225,7 @@ export default function App() {
           />
         ) : null}
       </main>
+      <AppDownloadFooter />
       <IosInstallBanner />
     </div>
   );
