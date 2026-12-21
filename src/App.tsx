@@ -7,6 +7,7 @@ import { TopBar, type WorkspaceTab } from './components/TopBar';
 import { IosInstallBanner } from './components/IosInstallBanner';
 import { AppDownloadFooter } from './components/AppDownloadButtons';
 import { useAuth } from './contexts/AuthContext';
+import { getOrderOverdueInfo } from '../lib/domain';
 import type { MaintenanceOrder } from './types/maintenance';
 
 const DashboardView = lazy(() =>
@@ -144,6 +145,10 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const overdueOrdersCount = staffProfile?.authorized
+    ? orders.filter((order) => getOrderOverdueInfo(order.createdAt, order.status).isOverdue).length
+    : 0;
+
   return (
     <div id="top" className="min-h-screen flex flex-col print:block bg-[#f4f7f5] text-slate-900">
       <TopBar
@@ -152,6 +157,7 @@ export default function App() {
           setActiveTab(tab);
         }}
         totalOrders={orders.length}
+        overdueCount={overdueOrdersCount}
         hasPrintableOrder={Boolean(printableOrder)}
         onPrintCurrent={() => window.print()}
       />

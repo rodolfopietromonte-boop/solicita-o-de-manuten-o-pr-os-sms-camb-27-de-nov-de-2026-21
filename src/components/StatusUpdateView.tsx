@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
   FileText,
   Lock,
@@ -16,7 +19,7 @@ import {
   UserPlus,
   Wrench,
 } from 'lucide-react';
-import { getSlaStatus } from '../../lib/domain';
+import { getOrderOverdueInfo, getSlaStatus, OVERDUE_THRESHOLD_DAYS } from '../../lib/domain';
 import { useAuth } from '../contexts/AuthContext';
 import { ORDER_STATUS_STEPS } from '../data/catalog';
 import { buildWhatsAppShareUrl } from '../utils/share';
@@ -141,6 +144,8 @@ export function StatusUpdateView({
   const [disciplineFilter, setDisciplineFilter] = useState<'all' | Discipline>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
   const [sortBySla, setSortBySla] = useState(false);
+  const [onlyOverdue, setOnlyOverdue] = useState(false);
+  const [overdueBannerExpanded, setOverdueBannerExpanded] = useState(true);
   const [selectedProtocol, setSelectedProtocol] = useState<string | null>(
     initialProtocol || null
   );
@@ -202,6 +207,9 @@ export function StatusUpdateView({
       return false;
     }
     if (statusFilter !== 'all' && order.status !== statusFilter) {
+      return false;
+    }
+    if (onlyOverdue && !getOrderOverdueInfo(order.createdAt, order.status).isOverdue) {
       return false;
     }
     if (!query.trim()) return true;
@@ -646,18 +654,31 @@ export function StatusUpdateView({
     );
   }
 
-  const FIVE_DAYS_MS = 5 * 24 * 60 * 60 * 1000;
   const overdueOrders = orders
-    .filter((order) => {
-      if (order.status === 'Concluída' || String(order.status) === 'Cancelada') return false;
-      const opened = parseOrderDate(order.createdAt);
-      return Boolean(opened && Date.now() - opened.getTime() >= FIVE_DAYS_MS);
-    })
+    .map((order) => ({
+      order,
+      info: getOrderOverdueInfo(order.createdAt, order.status),
+    }))
+    .filter(({ info }) => info.isOverdue)
     .sort((a, b) => {
-      const dateA = parseOrderDate(a.createdAt)?.getTime() ?? 0;
-      const dateB = parseOrderDate(b.createdAt)?.getTime() ?? 0;
+      const dateA = parseOrderDate(a.order.createdAt)?.getTime() ?? 0;
+      const dateB = parseOrderDate(b.order.createdAt)?.getTime() ?? 0;
       return dateA - dateB;
     });
+
+  const oldestOverdueDays = overdueOrders[0]?.info.daysOpen ?? 0;
+  const criticalOverdueCount = overdueOrders.filter(({ info }) => info.overdueDays > 0).length;
+  const atLimitCount = overdueOrders.length - criticalOverdueCount;
+
+  const handleToggleOnlyOverdue = () => {
+    setOnlyOverdue((prev) => {
+      const next = !prev;
+      if (next && statusFilter === 'Concluída') {
+        setStatusFilter('all');
+      }
+      return next;
+    });
+  };
 
   // Status counts for authorized team queue
   const countByStatus = ORDER_STATUS_STEPS.reduce(
@@ -672,46 +693,125 @@ export function StatusUpdateView({
   return (
     <div className="space-y-5">
       {overdueOrders.length > 0 ? (
-        <section role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4">
-          <div className="flex items-start gap-3">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
-            <div className="min-w-0 flex-1">
-              <h2 className="text-sm font-bold text-amber-900">
-                Atenção: {overdueOrders.length} solicitação(ões) em atraso (5 dias ou mais sem conclusão)
-              </h2>
-              <p className="mt-1 text-xs text-amber-900">
-                <strong>OS em atraso:</strong>{' '}
-                <span className="font-mono-tabular">
-                  {overdueOrders.map((o) => o.protocol).join(', ')}
-                </span>
-              </p>
-              <ul className="mt-3 divide-y divide-amber-200">
-                {overdueOrders.map((order) => {
-                  const opened = parseOrderDate(order.createdAt)!;
-                  const days = Math.floor((Date.now() - opened.getTime()) / (24 * 60 * 60 * 1000));
-                  const overdueDays = Math.max(0, days - 5);
-                  return (
-                    <li key={order.protocol} className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs">
-                      <span className="min-w-0 flex flex-wrap items-center gap-1.5 text-amber-950">
-                        <span className="inline-flex items-center rounded border border-red-300 bg-red-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-red-800">
-                          Em atraso
-                        </span>
-                        <strong className="font-mono-tabular">{order.protocol}</strong>
-                        <span>· {order.unit} · {order.title || order.description}</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedProtocol(order.protocol)}
-                        className="shrink-0 font-semibold text-[#0F4C81] underline underline-offset-2 cursor-pointer"
-                      >
-                        {days} dias em aberto{overdueDays > 0 ? ` (+${overdueDays}d de atraso)` : ''} · {order.status} · Abrir
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
+        <section
+          role="alert"
+          aria-live="polite"
+          className="rounded-xl border border-red-300 bg-white overflow-hidden shadow-xs"
+        >
+          {/* Solid red critical header */}
+          <div className="bg-red-700 text-white px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-start sm:items-center gap-3 min-w-0">
+              <div className="w-9 h-9 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+                <AlertTriangle className="h-5 w-5 text-white" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-sm font-bold leading-tight">
+                  {overdueOrders.length}{' '}
+                  {overdueOrders.length === 1
+                    ? 'serviço fora do prazo exige atenção'
+                    : 'serviços fora do prazo exigem atenção'}
+                </h2>
+                <p className="text-xs text-red-100 mt-0.5">
+                  Mais antigo aberto há <strong className="text-white">{oldestOverdueDays} dias</strong>
+                  {criticalOverdueCount > 0 ? (
+                    <> · {criticalOverdueCount} em atraso crítico</>
+                  ) : null}
+                  {atLimitCount > 0 ? (
+                    <> · {atLimitCount} no limite ({OVERDUE_THRESHOLD_DAYS}d)</>
+                  ) : null}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleToggleOnlyOverdue}
+                className={`inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                  onlyOverdue
+                    ? 'bg-red-900/60 text-white border border-white/50 hover:bg-red-900/80'
+                    : 'bg-white text-red-800 hover:bg-red-50 shadow-xs'
+                }`}
+              >
+                {onlyOverdue
+                  ? `Mostrar todas (${orders.length})`
+                  : `Filtrar só atrasadas (${overdueOrders.length})`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setOverdueBannerExpanded((v) => !v)}
+                className="inline-flex items-center gap-1 min-h-[34px] px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white border border-white/35 hover:bg-white/10 transition-colors whitespace-nowrap cursor-pointer"
+                aria-expanded={overdueBannerExpanded}
+              >
+                <span>{overdueBannerExpanded ? 'Ocultar' : 'Expandir lista'}</span>
+                {overdueBannerExpanded ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </button>
             </div>
           </div>
+
+          {/* Actionable cards */}
+          {overdueBannerExpanded ? (
+            <div className="p-3 bg-red-50/60 grid grid-cols-1 gap-2">
+              {overdueOrders.map(({ order, info }) => {
+                const isCritical = info.overdueDays > 0;
+                return (
+                  <div
+                    key={order.protocol}
+                    className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-lg border bg-white p-3 border-l-4 ${
+                      isCritical
+                        ? 'border-red-200 border-l-red-600'
+                        : 'border-amber-200 border-l-amber-500'
+                    }`}
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${
+                            isCritical
+                              ? 'bg-red-100 text-red-800'
+                              : 'bg-amber-100 text-amber-900'
+                          }`}
+                        >
+                          {isCritical
+                            ? `+${info.overdueDays}d atraso`
+                            : `No limite (${OVERDUE_THRESHOLD_DAYS}d)`}
+                        </span>
+                        <strong className="font-mono-tabular text-xs text-slate-900">
+                          {order.protocol}
+                        </strong>
+                        <span className="text-[11px] font-medium text-slate-500">
+                          Prioridade {order.priority}
+                        </span>
+                      </div>
+                      <div className="text-xs font-semibold text-slate-900 truncate">
+                        {order.title || order.description} · {order.unit}
+                      </div>
+                      <div className="text-[11px] text-slate-600">
+                        Status: <span className="font-semibold">{order.status}</span> · Aberta há{' '}
+                        <span className="font-semibold">{info.daysOpen} dias</span>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedProtocol(order.protocol);
+                        if (query.trim() && query.trim() !== order.protocol) {
+                          setQuery('');
+                        }
+                      }}
+                      className="inline-flex items-center justify-center min-h-[34px] px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-800 bg-slate-50 border border-slate-300 hover:border-[#0F4C81] hover:text-[#0F4C81] hover:bg-white transition-colors whitespace-nowrap shrink-0 self-start sm:self-center cursor-pointer"
+                    >
+                      Abrir e atualizar →
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
         </section>
       ) : null}
 
@@ -864,6 +964,21 @@ export function StatusUpdateView({
             <Clock className="w-3.5 h-3.5" />
             <span>{sortBySla ? 'Ordenado por SLA' : 'Mais urgentes / SLA'}</span>
           </button>
+
+          {overdueOrders.length > 0 || onlyOverdue ? (
+            <button
+              type="button"
+              onClick={handleToggleOnlyOverdue}
+              className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold rounded-md border whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+                onlyOverdue
+                  ? 'bg-red-600 border-red-700 text-white hover:bg-red-700'
+                  : 'bg-red-50 border-red-300 text-red-800 hover:bg-red-100'
+              }`}
+            >
+              <AlertTriangle className="w-3.5 h-3.5" />
+              <span>Só atrasadas ({overdueOrders.length})</span>
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -897,6 +1012,25 @@ export function StatusUpdateView({
                   {sortedFiltered.map((order) => {
                     const isSelected = selectedOrder?.protocol === order.protocol;
                     const sla = getSlaStatus(order.createdAt, order.priority, order.status);
+                    const overdueInfo = getOrderOverdueInfo(order.createdAt, order.status);
+                    const isCriticalOverdue = overdueInfo.isOverdue && overdueInfo.overdueDays > 0;
+                    const isAtLimitOverdue = overdueInfo.isOverdue && overdueInfo.overdueDays === 0;
+                    const rowHighlightClass = isSelected
+                      ? isCriticalOverdue
+                        ? 'bg-red-50/90'
+                        : isAtLimitOverdue
+                        ? 'bg-amber-50/90'
+                        : 'bg-[#0F4C81]/[0.06]'
+                      : isCriticalOverdue
+                      ? 'bg-red-50/50 hover:bg-red-50/80'
+                      : isAtLimitOverdue
+                      ? 'bg-amber-50/50 hover:bg-amber-50/80'
+                      : 'hover:bg-slate-50';
+                    const leftBorderClass = isCriticalOverdue
+                      ? 'border-l-4 border-l-red-600'
+                      : isAtLimitOverdue
+                      ? 'border-l-4 border-l-amber-500'
+                      : 'border-l-4 border-l-transparent';
                     const slaBadgeClass =
                       sla.state === 'overdue'
                         ? 'bg-red-100 text-red-800 border-red-200'
@@ -909,13 +1043,9 @@ export function StatusUpdateView({
                       <tr
                         key={order.protocol}
                         onClick={() => setSelectedProtocol(order.protocol)}
-                        className={`cursor-pointer transition-colors ${
-                          isSelected
-                            ? 'bg-[#0F4C81]/[0.06]'
-                            : 'hover:bg-slate-50'
-                        }`}
+                        className={`cursor-pointer transition-colors ${rowHighlightClass}`}
                       >
-                        <td className="py-3 px-3 align-top whitespace-nowrap">
+                        <td className={`py-3 px-3 align-top whitespace-nowrap ${leftBorderClass}`}>
                           <div className="font-mono-tabular font-bold text-[#0F4C81]">
                             {order.protocol}
                           </div>
@@ -938,7 +1068,19 @@ export function StatusUpdateView({
                         </td>
                         <td className="py-3 px-3 align-top whitespace-nowrap font-medium text-slate-800">
                           <div>{order.priority}</div>
-                          {sla.state !== 'completed' ? (
+                          {overdueInfo.isOverdue ? (
+                            <span
+                              className={`inline-flex items-center mt-1 px-2 py-0.5 text-[10px] font-bold rounded-full ${
+                                isCriticalOverdue
+                                  ? 'bg-red-600 text-white'
+                                  : 'bg-amber-100 text-amber-900 border border-amber-300'
+                              }`}
+                            >
+                              {isCriticalOverdue
+                                ? `Vencida · +${overdueInfo.overdueDays}d`
+                                : `${OVERDUE_THRESHOLD_DAYS}d em aberto`}
+                            </span>
+                          ) : sla.state !== 'completed' ? (
                             <span
                               className={`inline-block mt-1 px-1.5 py-0.5 text-[10px] font-semibold rounded border ${slaBadgeClass}`}
                             >

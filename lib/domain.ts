@@ -265,6 +265,39 @@ export function getSlaStatus(
   };
 }
 
+export const OVERDUE_THRESHOLD_DAYS = 5;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export interface OverdueOrderInfo {
+  isOverdue: boolean;
+  daysOpen: number;
+  overdueDays: number;
+}
+
+/** Calcula se uma OS aberta atingiu o limite de dias em atraso (padrão: 5 dias). */
+export function getOrderOverdueInfo(
+  createdAt: string | undefined | null,
+  status: string,
+  nowMs: number = Date.now(),
+  thresholdDays: number = OVERDUE_THRESHOLD_DAYS
+): OverdueOrderInfo {
+  if (status === 'Concluída' || status === 'Cancelada' || !createdAt) {
+    return { isOverdue: false, daysOpen: 0, overdueDays: 0 };
+  }
+  const opened = parseBrDate(createdAt);
+  if (!opened) {
+    return { isOverdue: false, daysOpen: 0, overdueDays: 0 };
+  }
+  const elapsedMs = nowMs - opened.getTime();
+  const daysOpen = Math.max(0, Math.floor(elapsedMs / DAY_MS));
+  const isOverdue = elapsedMs >= thresholdDays * DAY_MS;
+  return {
+    isOverdue,
+    daysOpen,
+    overdueDays: isOverdue ? Math.max(0, daysOpen - thresholdDays) : 0,
+  };
+}
+
 export const MAX_ORDER_PHOTOS = 3;
 const MAX_PHOTO_DATA_URL_LEN = 550_000; // ~400 KB image in base64 data URI
 

@@ -18,6 +18,7 @@ interface TopBarProps {
   activeTab: WorkspaceTab;
   onSelectTab: (tab: WorkspaceTab) => void;
   totalOrders: number;
+  overdueCount?: number;
   hasPrintableOrder: boolean;
   onPrintCurrent?: () => void;
 }
@@ -26,6 +27,7 @@ export function TopBar({
   activeTab,
   onSelectTab,
   totalOrders,
+  overdueCount = 0,
   hasPrintableOrder,
   onPrintCurrent,
 }: TopBarProps) {
@@ -107,6 +109,11 @@ export function TopBar({
               type="button"
               onClick={() => onSelectTab('update')}
               className={navBtnClass(activeTab === 'update')}
+              title={
+                staffProfile?.authorized && overdueCount > 0
+                  ? `${overdueCount} solicitação(ões) fora do prazo`
+                  : undefined
+              }
             >
               {staffProfile?.authorized ? (
                 <ShieldCheck className="w-3.5 h-3.5 text-[#146C2E]" />
@@ -114,6 +121,18 @@ export function TopBar({
                 <Lock className="w-3.5 h-3.5 text-slate-500" />
               )}
               <span>Atualizar Status</span>
+              {staffProfile?.authorized && overdueCount > 0 ? (
+                <span
+                  aria-label={`${overdueCount} solicitação(ões) em atraso`}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold leading-none tabular-nums shadow-xs"
+                >
+                  <span className="relative flex h-1.5 w-1.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
+                    <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-white" />
+                  </span>
+                  {overdueCount}
+                </span>
+              ) : null}
             </button>
 
             {staffProfile?.authorized ? (
