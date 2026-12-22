@@ -19,7 +19,7 @@ import {
   UserPlus,
   Wrench,
 } from 'lucide-react';
-import { getOrderOverdueInfo, getSlaStatus, OVERDUE_THRESHOLD_DAYS } from '../../lib/domain';
+import { getSlaStatus, slaHoursForPriority } from '../../lib/domain';
 import { useAuth } from '../contexts/AuthContext';
 import { ORDER_STATUS_STEPS } from '../data/catalog';
 import { buildWhatsAppShareUrl } from '../utils/share';
@@ -209,7 +209,7 @@ export function StatusUpdateView({
     if (statusFilter !== 'all' && order.status !== statusFilter) {
       return false;
     }
-    if (onlyOverdue && !getOrderOverdueInfo(order.createdAt, order.status).isOverdue) {
+    if (onlyOverdue && getSlaStatus(order.createdAt, order.priority, order.status).state !== 'overdue') {
       return false;
     }
     if (!query.trim()) return true;
@@ -654,21 +654,30 @@ export function StatusUpdateView({
     );
   }
 
-  const overdueOrders = orders
-    .map((order) => ({
-      order,
-      info: getOrderOverdueInfo(order.createdAt, order.status),
-    }))
-    .filter(({ info }) => info.isOverdue)
-    .sort((a, b) => {
-      const dateA = parseOrderDate(a.order.createdAt)?.getTime() ?? 0;
-      const dateB = parseOrderDate(b.order.createdAt)?.getTime() ?? 0;
-      return dateA - dateB;
-    });
+  const slaEntries = orders.map((order) => ({
+    order,
+    sla: getSlaStatus(order.createdAt, order.priority, order.status),
+  }));
 
-  const oldestOverdueDays = overdueOrders[0]?.info.daysOpen ?? 0;
-  const criticalOverdueCount = overdueOrders.filter(({ info }) => info.overdueDays > 0).length;
-  const atLimitCount = overdueOrders.length - criticalOverdueCount;
+  const overdueOrders = slaEntries
+    .filter(({ sla }) => sla.state === 'overdue')
+    .sort((a, b) => a.sla.remainingHours - b.sla.remainingHours);
+
+  const warningCount = slaEntries.filter(({ sla }) => sla.state === 'warning').length;
+
+  const mostOverdueLabel = overdueOrders[0]
+    ? (() => {
+        const hrs = Math.max(1, Math.round(Math.abs(overdueOrders[0].sla.remainingHours)));
+        return hrs >= 48 ? `${Math.round(hrs / 24)} dias` : `${hrs}h`;
+      })()
+    : '';
+
+  const emergencyOverdueCount = overdueOrders.filter(
+    ({ order }) => order.priority === 'Emergência'
+  ).length;
+  const highOverdueCount = overdueOrders.filter(
+    ({ order }) => order.priority === 'Alta'
+  ).length;
 
   const handleToggleOnlyOverdue = () => {
     setOnlyOverdue((prev) => {
@@ -708,16 +717,19 @@ export function StatusUpdateView({
                 <h2 className="text-sm font-bold leading-tight">
                   {overdueOrders.length}{' '}
                   {overdueOrders.length === 1
-                    ? 'serviço fora do prazo exige atenção'
-                    : 'serviços fora do prazo exigem atenção'}
+                    ? 'serviço com SLA vencido exige atenção'
+                    : 'serviços com SLA vencido exigem atenção'}
                 </h2>
                 <p className="text-xs text-red-100 mt-0.5">
-                  Mais antigo aberto há <strong className="text-white">{oldestOverdueDays} dias</strong>
-                  {criticalOverdueCount > 0 ? (
-                    <> · {criticalOverdueCount} em atraso crítico</>
+                  Maior atraso: <strong className="text-white">{mostOverdueLabel}</strong>
+                  {emergencyOverdueCount > 0 ? (
+                    <> · {emergencyOverdueCount} emergência</>
                   ) : null}
-                  {atLimitCount > 0 ? (
-                    <> · {atLimitCount} no limite ({OVERDUE_THRESHOLD_DAYS}d)</>
+                  {highOverdueCount > 0 ? (
+                    <> · {highOverdueCount} alta</>
+                  ) : null}
+                  {warningCount > 0 ? (
+                    <> · {warningCount} vencendo em breve</>
                   ) : null}
                 </p>
               </div>
@@ -756,13 +768,15 @@ export function StatusUpdateView({
           {/* Actionable cards */}
           {overdueBannerExpanded ? (
             <div className="p-3 bg-red-50/60 grid grid-cols-1 gap-2">
-              {overdueOrders.map(({ order, info }) => {
-                const isCritical = info.overdueDays > 0;
+              {overdueOrders.map(({ order, sla }) => {
+                const isUrgentPriority =
+                  order.priority === 'Emergência' || order.priority === 'Alta';
+                const targetHours = slaHoursForPriority(order.priority);
                 return (
                   <div
                     key={order.protocol}
                     className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-lg border bg-white p-3 border-l-4 ${
-                      isCritical
+                      isUrgentPriority
                         ? 'border-red-200 border-l-red-600'
                         : 'border-amber-200 border-l-amber-500'
                     }`}
@@ -771,28 +785,26 @@ export function StatusUpdateView({
                       <div className="flex flex-wrap items-center gap-2">
                         <span
                           className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${
-                            isCritical
+                            isUrgentPriority
                               ? 'bg-red-100 text-red-800'
                               : 'bg-amber-100 text-amber-900'
                           }`}
                         >
-                          {isCritical
-                            ? `+${info.overdueDays}d atraso`
-                            : `No limite (${OVERDUE_THRESHOLD_DAYS}d)`}
+                          {sla.label}
                         </span>
                         <strong className="font-mono-tabular text-xs text-slate-900">
                           {order.protocol}
                         </strong>
                         <span className="text-[11px] font-medium text-slate-500">
-                          Prioridade {order.priority}
+                          Prioridade {order.priority} (prazo {targetHours}h)
                         </span>
                       </div>
                       <div className="text-xs font-semibold text-slate-900 truncate">
                         {order.title || order.description} · {order.unit}
                       </div>
                       <div className="text-[11px] text-slate-600">
-                        Status: <span className="font-semibold">{order.status}</span> · Aberta há{' '}
-                        <span className="font-semibold">{info.daysOpen} dias</span>
+                        Status: <span className="font-semibold">{order.status}</span> · Aberta em{' '}
+                        <span className="font-mono-tabular font-semibold">{order.createdAt}</span>
                       </div>
                     </div>
                     <button
@@ -1012,33 +1024,32 @@ export function StatusUpdateView({
                   {sortedFiltered.map((order) => {
                     const isSelected = selectedOrder?.protocol === order.protocol;
                     const sla = getSlaStatus(order.createdAt, order.priority, order.status);
-                    const overdueInfo = getOrderOverdueInfo(order.createdAt, order.status);
-                    const isCriticalOverdue = overdueInfo.isOverdue && overdueInfo.overdueDays > 0;
-                    const isAtLimitOverdue = overdueInfo.isOverdue && overdueInfo.overdueDays === 0;
+                    const isSlaOverdue = sla.state === 'overdue';
+                    const isSlaWarning = sla.state === 'warning';
                     const rowHighlightClass = isSelected
-                      ? isCriticalOverdue
+                      ? isSlaOverdue
                         ? 'bg-red-50/90'
-                        : isAtLimitOverdue
+                        : isSlaWarning
                         ? 'bg-amber-50/90'
                         : 'bg-[#0F4C81]/[0.06]'
-                      : isCriticalOverdue
+                      : isSlaOverdue
                       ? 'bg-red-50/50 hover:bg-red-50/80'
-                      : isAtLimitOverdue
+                      : isSlaWarning
                       ? 'bg-amber-50/50 hover:bg-amber-50/80'
                       : 'hover:bg-slate-50';
-                    const leftBorderClass = isCriticalOverdue
+                    const leftBorderClass = isSlaOverdue
                       ? 'border-l-4 border-l-red-600'
-                      : isAtLimitOverdue
+                      : isSlaWarning
                       ? 'border-l-4 border-l-amber-500'
                       : 'border-l-4 border-l-transparent';
                     const slaBadgeClass =
                       sla.state === 'overdue'
-                        ? 'bg-red-100 text-red-800 border-red-200'
+                        ? 'bg-red-600 text-white border-red-700 font-bold'
                         : sla.state === 'warning'
-                        ? 'bg-amber-100 text-amber-900 border-amber-200'
+                        ? 'bg-amber-100 text-amber-900 border-amber-300 font-bold'
                         : sla.state === 'completed'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-slate-100 text-slate-600 border-slate-200';
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 font-semibold'
+                        : 'bg-slate-100 text-slate-600 border-slate-200 font-semibold';
                     return (
                       <tr
                         key={order.protocol}
@@ -1068,21 +1079,9 @@ export function StatusUpdateView({
                         </td>
                         <td className="py-3 px-3 align-top whitespace-nowrap font-medium text-slate-800">
                           <div>{order.priority}</div>
-                          {overdueInfo.isOverdue ? (
+                          {sla.state !== 'completed' ? (
                             <span
-                              className={`inline-flex items-center mt-1 px-2 py-0.5 text-[10px] font-bold rounded-full ${
-                                isCriticalOverdue
-                                  ? 'bg-red-600 text-white'
-                                  : 'bg-amber-100 text-amber-900 border border-amber-300'
-                              }`}
-                            >
-                              {isCriticalOverdue
-                                ? `Vencida · +${overdueInfo.overdueDays}d`
-                                : `${OVERDUE_THRESHOLD_DAYS}d em aberto`}
-                            </span>
-                          ) : sla.state !== 'completed' ? (
-                            <span
-                              className={`inline-block mt-1 px-1.5 py-0.5 text-[10px] font-semibold rounded border ${slaBadgeClass}`}
+                              className={`inline-flex items-center mt-1 px-2 py-0.5 text-[10px] rounded-full border ${slaBadgeClass}`}
                             >
                               {sla.label}
                             </span>

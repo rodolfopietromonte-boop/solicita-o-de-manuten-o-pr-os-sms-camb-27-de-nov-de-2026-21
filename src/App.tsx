@@ -7,7 +7,7 @@ import { TopBar, type WorkspaceTab } from './components/TopBar';
 import { IosInstallBanner } from './components/IosInstallBanner';
 import { AppDownloadFooter } from './components/AppDownloadButtons';
 import { useAuth } from './contexts/AuthContext';
-import { getOrderOverdueInfo } from '../lib/domain';
+import { getSlaStatus } from '../lib/domain';
 import type { MaintenanceOrder } from './types/maintenance';
 
 const DashboardView = lazy(() =>
@@ -146,7 +146,7 @@ export default function App() {
   };
 
   const overdueOrdersCount = staffProfile?.authorized
-    ? orders.filter((order) => getOrderOverdueInfo(order.createdAt, order.status).isOverdue).length
+    ? orders.filter((order) => getSlaStatus(order.createdAt, order.priority, order.status).state === 'overdue').length
     : 0;
 
   return (

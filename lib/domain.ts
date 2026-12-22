@@ -238,7 +238,7 @@ export function getSlaStatus(
   status: string,
   nowMs: number = Date.now()
 ): SlaStatusInfo {
-  if (status === 'Concluída') {
+  if (status === 'Concluída' || status === 'Cancelada') {
     return { state: 'completed', label: 'Concluída', remainingHours: Infinity };
   }
   const opened = parseBrDate(createdAt);
@@ -262,39 +262,6 @@ export function getSlaStatus(
     state: remainingHours <= warningThreshold ? 'warning' : 'ok',
     label,
     remainingHours,
-  };
-}
-
-export const OVERDUE_THRESHOLD_DAYS = 5;
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-export interface OverdueOrderInfo {
-  isOverdue: boolean;
-  daysOpen: number;
-  overdueDays: number;
-}
-
-/** Calcula se uma OS aberta atingiu o limite de dias em atraso (padrão: 5 dias). */
-export function getOrderOverdueInfo(
-  createdAt: string | undefined | null,
-  status: string,
-  nowMs: number = Date.now(),
-  thresholdDays: number = OVERDUE_THRESHOLD_DAYS
-): OverdueOrderInfo {
-  if (status === 'Concluída' || status === 'Cancelada' || !createdAt) {
-    return { isOverdue: false, daysOpen: 0, overdueDays: 0 };
-  }
-  const opened = parseBrDate(createdAt);
-  if (!opened) {
-    return { isOverdue: false, daysOpen: 0, overdueDays: 0 };
-  }
-  const elapsedMs = nowMs - opened.getTime();
-  const daysOpen = Math.max(0, Math.floor(elapsedMs / DAY_MS));
-  const isOverdue = elapsedMs >= thresholdDays * DAY_MS;
-  return {
-    isOverdue,
-    daysOpen,
-    overdueDays: isOverdue ? Math.max(0, daysOpen - thresholdDays) : 0,
   };
 }
 
