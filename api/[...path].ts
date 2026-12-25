@@ -50,6 +50,7 @@ const dateParts = (date = new Date()) => new Intl.DateTimeFormat('pt-BR', {
 const stamp = () => { const p = dateParts(); return `${p.day}/${p.month}/${p.year} ${p.hour}:${p.minute}`; };
 
 const ORDER_STATUSES = ['Recebida', 'Em Triagem', 'Em Execução', 'Aguardando Peça', 'Concluída'];
+const PRIORITY_LEVELS = ['Baixa', 'Normal', 'Alta', 'Emergência'];
 
 /** Auditoria server-side; tolerante à tabela maintenance_audit ausente. */
 async function audit(
@@ -680,20 +681,51 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const protocol = decodeURIComponent(progress[1]).trim().toUpperCase();
         const status = clean(req.body?.status, 40);
         if (!ORDER_STATUSES.includes(status)) return res.status(400).json({ error: 'Status de atendimento inválido.' });
+        const rawPriority = clean(req.body?.priority, 40);
+        if (rawPriority && !PRIORITY_LEVELS.includes(rawPriority)) {
+          return res.status(400).json({ error: 'Prioridade de atendimento inválida.' });
+        }
+        const priorityJustification = clean(req.body?.priorityJustification, 500);
         const order = isValidProtocol(protocol) ? await findOrder(protocol) : null;
         if (!order || isLogicallyDeleted(order)) return res.status(404).json({ error: 'Ordem de Serviço não encontrada.' });
         const now = stamp();
         const actorBase = clean(req.body?.actor, 80) || staffProfile.name;
         const actor = actorBase.toLowerCase().includes(staffProfile.email) ? actorBase : `${actorBase} (${staffProfile.email})`;
+        const previousStatus = order.status;
+        const previousPriority = order.priority;
+        const priorityChanged = Boolean(rawPriority && rawPriority !== previousPriority);
         order.status = status; order.updatedAt = now;
+        if (priorityChanged) {
+          order.priority = rawPriority;
+          order.slaTarget = sla(rawPriority);
+        }
         order.assignedTechnician = clean(req.body?.assignedTechnician, 120) || order.assignedTechnician;
+        const baseNote = clean(req.body?.note, 500);
+        let timelineNote = baseNote || `Status atualizado para "${status}".`;
+        if (priorityChanged) {
+          const priorityNote = `Prioridade alterada de "${previousPriority}" para "${rawPriority}"${priorityJustification ? `. Justificativa: ${priorityJustification}` : '.'}`;
+          if (baseNote) {
+            timelineNote = `${baseNote} | ${priorityNote}`;
+          } else if (status !== previousStatus) {
+            timelineNote = `Status atualizado para "${status}". ${priorityNote}`;
+          } else {
+            timelineNote = priorityNote;
+          }
+        }
         order.timeline = Array.isArray(order.timeline) ? order.timeline : [];
-        order.timeline.push({ id: `evt-${crypto.randomUUID()}`, at: now, status, actor, note: clean(req.body?.note, 500) || `Status atualizado para "${status}".` });
+        order.timeline.push({ id: `evt-${crypto.randomUUID()}`, at: now, status, actor, note: timelineNote });
         const { error: updateError } = await db.from('maintenance_orders').update({ payload: order }).eq('protocol', protocol);
         if (updateError) throw updateError;
         await audit('order_progress', staffProfile.email, 'order', protocol, {
           status,
           assignedTechnician: order.assignedTechnician,
+          ...(priorityChanged
+            ? {
+                previousPriority,
+                priority: order.priority,
+                ...(priorityJustification ? { priorityJustification } : {}),
+              }
+            : {}),
         });
         return res.json({ order });
       }
