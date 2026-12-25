@@ -21,13 +21,14 @@ import {
 } from 'lucide-react';
 import { getSlaStatus, slaHoursForPriority } from '../../lib/domain';
 import { useAuth } from '../contexts/AuthContext';
-import { ORDER_STATUS_STEPS } from '../data/catalog';
+import { ORDER_STATUS_STEPS, PRIORITY_MATRIX } from '../data/catalog';
 import { buildWhatsAppShareUrl } from '../utils/share';
 import { AuditPanel } from './AuditPanel';
 import type {
   Discipline,
   MaintenanceOrder,
   OrderStatus,
+  PriorityLevel,
 } from '../types/maintenance';
 
 interface StaffEntry {
@@ -152,6 +153,8 @@ export function StatusUpdateView({
 
   // Status update form
   const [nextStatus, setNextStatus] = useState<OrderStatus>('Em Triagem');
+  const [nextPriority, setNextPriority] = useState<PriorityLevel>('Normal');
+  const [priorityJustification, setPriorityJustification] = useState('');
   const [techName, setTechName] = useState('');
   const [techNote, setTechNote] = useState('');
   const [isUpdating, setIsUpdating] = useState(false);
@@ -245,6 +248,8 @@ export function StatusUpdateView({
   useEffect(() => {
     if (selectedOrder) {
       setNextStatus(selectedOrder.status);
+      setNextPriority(selectedOrder.priority);
+      setPriorityJustification('');
       setTechName(
         selectedOrder.assignedTechnician === 'Aguardando designação'
           ? ''
@@ -314,8 +319,9 @@ export function StatusUpdateView({
 
       const resolvedTechnician =
         techName.trim() || selectedOrder.assignedTechnician;
-      const resolvedNote =
-        techNote.trim() || `Status atualizado para "${nextStatus}".`;
+      const priorityChanged = nextPriority !== selectedOrder.priority;
+      const trimmedPriorityJustification = priorityJustification.trim();
+      const resolvedNote = techNote.trim();
 
       const res = await fetch(
         `/api/orders/${encodeURIComponent(selectedOrder.protocol)}/progress`,
@@ -327,6 +333,10 @@ export function StatusUpdateView({
           },
           body: JSON.stringify({
             status: nextStatus,
+            priority: nextPriority,
+            ...(priorityChanged && trimmedPriorityJustification
+              ? { priorityJustification: trimmedPriorityJustification }
+              : {}),
             assignedTechnician: resolvedTechnician,
             note: resolvedNote,
             actor: techName.trim() || staffProfile?.name || 'Equipe Técnica',
@@ -355,8 +365,12 @@ export function StatusUpdateView({
       // Auditoria é server-side (maintenance_audit via API).
 
       setTechNote('');
+      setPriorityJustification('');
+      setNextPriority(json.order.priority);
       setUpdateMsg(
-        `OS ${selectedOrder.protocol} atualizada para "${nextStatus}".`
+        priorityChanged
+          ? `OS ${selectedOrder.protocol} atualizada para "${nextStatus}" e prioridade alterada para "${json.order.priority}".`
+          : `OS ${selectedOrder.protocol} atualizada para "${nextStatus}".`
       );
     } catch (err) {
       setUpdateErr(
@@ -1207,20 +1221,72 @@ export function StatusUpdateView({
 
                   <div>
                     <label
-                      htmlFor="mgmt-tech"
+                      htmlFor="mgmt-priority"
                       className="block text-[11px] font-semibold text-slate-600 mb-1"
                     >
-                      Técnico / Empresa
+                      Prioridade
                     </label>
-                    <input
-                      id="mgmt-tech"
-                      type="text"
-                      placeholder="Nome do responsável"
-                      value={techName}
-                      onChange={(e) => setTechName(e.target.value)}
+                    <select
+                      id="mgmt-priority"
+                      value={nextPriority}
+                      onChange={(e) => {
+                        const value = e.target.value as PriorityLevel;
+                        setNextPriority(value);
+                        if (value === selectedOrder.priority) {
+                          setPriorityJustification('');
+                        }
+                      }}
                       className="w-full text-xs text-slate-900 bg-white border border-slate-300 rounded-md px-2.5 py-2 min-h-[38px]"
+                    >
+                      {PRIORITY_MATRIX.map(({ level }) => (
+                        <option key={level} value={level}>
+                          {level} (até {slaHoursForPriority(level)}h)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {nextPriority !== selectedOrder.priority ? (
+                  <div className="rounded-md border border-amber-200 bg-amber-50/70 p-3 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label
+                        htmlFor="mgmt-priority-justification"
+                        className="text-[11px] font-semibold text-amber-900"
+                      >
+                        Justificativa da Alteração de Prioridade (opcional)
+                      </label>
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                        {selectedOrder.priority} → {nextPriority}
+                      </span>
+                    </div>
+                    <textarea
+                      id="mgmt-priority-justification"
+                      rows={2}
+                      maxLength={500}
+                      placeholder="Ex.: Impacto assistencial reavaliado após triagem técnica..."
+                      value={priorityJustification}
+                      onChange={(e) => setPriorityJustification(e.target.value)}
+                      className="w-full text-xs text-slate-900 bg-white border border-amber-300 rounded-md px-2.5 py-2 resize-y focus:outline-none focus:border-amber-600"
                     />
                   </div>
+                ) : null}
+
+                <div>
+                  <label
+                    htmlFor="mgmt-tech"
+                    className="block text-[11px] font-semibold text-slate-600 mb-1"
+                  >
+                    Técnico / Empresa
+                  </label>
+                  <input
+                    id="mgmt-tech"
+                    type="text"
+                    placeholder="Nome do responsável"
+                    value={techName}
+                    onChange={(e) => setTechName(e.target.value)}
+                    className="w-full text-xs text-slate-900 bg-white border border-slate-300 rounded-md px-2.5 py-2 min-h-[38px]"
+                  />
                 </div>
 
                 <div>
@@ -1271,7 +1337,11 @@ export function StatusUpdateView({
                   disabled={isUpdating}
                   className="w-full min-h-[40px] px-4 py-2 text-xs font-semibold text-white bg-[#0F4C81] rounded-md hover:bg-[#0c3c66] disabled:opacity-60 transition-colors cursor-pointer"
                 >
-                  {isUpdating ? 'Salvando atualização...' : 'Salvar Atualização de Status'}
+                  {isUpdating
+                    ? 'Salvando atualização...'
+                    : nextPriority !== selectedOrder.priority
+                    ? 'Salvar Atualização (Status e Prioridade)'
+                    : 'Salvar Atualização de Status'}
                 </button>
               </form>
 
